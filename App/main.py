@@ -12,6 +12,7 @@ MY_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 
 
 def chat_interface(message, history, model_choice):
+    # message 现在可能是字符串，也可能是包含图片的字典，直接透传给底层
     yield from generate_reply(message, history, model_choice, MY_API_KEY)
 
 
@@ -27,14 +28,10 @@ def render_sidebar_weather(city_name="西安市", city_code="101110101"):
     temp_clean = str(current_temp).replace("°C", "").replace("℃", "")
 
     icon = "🌤️"
-    if "晴" in weather_type:
-        icon = "☀️"
-    elif "雨" in weather_type:
-        icon = "🌧️"
-    elif "阴" in weather_type or "云" in weather_type:
-        icon = "☁️"
+    if "晴" in weather_type: icon = "☀️"
+    elif "雨" in weather_type: icon = "🌧️"
+    elif "阴" in weather_type or "云" in weather_type: icon = "☁️"
 
-    # 🌟 竖排布局，完美适应侧边栏宽度
     html = f"""
     <div style="
         display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -61,11 +58,10 @@ def render_sidebar_weather(city_name="西安市", city_code="101110101"):
 # UI 布局部分
 # ==========================================
 with gr.Blocks(title="Qwen 多模型助手") as demo:
-    # 🌟 左侧折叠菜单栏
-    with gr.Sidebar(label="设置", open=True):  # open=True 让它默认展开，你可以自己改成 False
+    # 左侧折叠菜单栏
+    with gr.Sidebar(label="设置", open=True):
         gr.Markdown("### ⚙️ 助手配置")
 
-        # 1. 模型选择下拉框
         model_dropdown = gr.Dropdown(
             choices=["qwen-flash", "qwen-plus"],
             value="qwen-flash",
@@ -73,19 +69,21 @@ with gr.Blocks(title="Qwen 多模型助手") as demo:
         )
         gr.Markdown("> 💡 *如果遇到 429 错误，请在此切换模型。*")
 
-        # 🌟 2. 把天气模块塞进侧边栏
         gr.Markdown("### 🌤️ 今日天气")
         weather_component = gr.HTML(value=render_sidebar_weather("西安市", "101110101"))
 
-    # 🌟 右侧主区域（现在只剩标题和聊天框，极其宽敞）
+    # 右侧主区域
     gr.Markdown("# 🎓 大学生 AI 私人助手")
 
-    # 聊天界面
+    # 🌟 核心修改：加了 multimodal=True 和 示例图片
     chatbot = gr.ChatInterface(
         fn=chat_interface,
         additional_inputs=[model_dropdown],
         title=None,
+        multimodal=True,  # 允许上传图片！
         examples=[
+            # 如果你要在示例里带图，需要在 App 文件夹里放一张图，比如叫 test.jpg
+            # {"text": "这张图里是什么景点？", "files": ["test.jpg"]},
             ["今天适合出门探险吗？", "qwen-flash"],
             ["周末图书馆开门吗？", "qwen-flash"]
         ]
