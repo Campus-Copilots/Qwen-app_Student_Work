@@ -10,27 +10,14 @@ MY_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 
 
 def render_sidebar_weather(city_name="西安市", city_code="101110101"):
+    # (保持你原来的代码不变)
     current_temp, high, low, weather_type = get_weather_data(city_code)
-    if current_temp is None:
-        return f"<div style='color: red; font-size: 0.9rem; padding: 10px;'>⚠️ {city_name} 天气获取失败</div>"
+    if current_temp is None: return "天气获取失败"
     temp_clean = str(current_temp).replace("°C", "").replace("℃", "")
-    icon = "🌤️"
-    if "晴" in weather_type:
-        icon = "☀️"
-    elif "雨" in weather_type:
-        icon = "🌧️"
-    elif "阴" in weather_type or "云" in weather_type:
-        icon = "☁️"
-    return f"""
-    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;
-        background: white; padding: 15px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-        font-family: Arial, sans-serif; width: 100%; box-sizing: border-box; margin-top: 15px; margin-bottom: 15px;">
-        <div style="font-size: 3rem; margin-bottom: 5px;">{icon}</div>
-        <div style="font-size: 1.1rem; font-weight: bold; color: #333; margin-bottom: 5px;">{city_name}</div>
-        <div style="font-size: 2.2rem; font-weight: bold; color: #007bff; margin-bottom: 5px;">{temp_clean}°C</div>
-        <div style="font-size: 0.9rem; color: #666; text-align: center;">{weather_type} | {low} ~ {high}</div>
-    </div>
-    """
+    icon = "☀️" if "晴" in weather_type else "🌧️" if "雨" in weather_type else "☁️"
+    return f"""<div style="text-align:center; padding:10px; background:white; border-radius:10px;">
+    <div style="font-size:2rem;">{icon}</div><div><b>{city_name}</b> {temp_clean}°C</div>
+    <div style="font-size:0.8rem; color:gray;">{weather_type} | {low}~{high}</div></div>"""
 
 
 def chat_interface(message, history, model_choice, uploaded_files):
@@ -41,77 +28,93 @@ def chat_interface(message, history, model_choice, uploaded_files):
     yield from generate_reply(msg_dict, history, model_choice, MY_API_KEY)
 
 
+# ==========================================
+# UI 布局
+# ==========================================
 with gr.Blocks(title="Qwen 多模型助手") as demo:
+    # 1. 侧边栏
     with gr.Sidebar(label="设置", open=True):
         gr.Markdown("### ⚙️ 助手配置")
         model_dropdown = gr.Dropdown(choices=["qwen-flash", "qwen-plus", "qwen-vl-max"], value="qwen-flash",
                                      label="选择大模型")
         gr.Markdown("### 🌤️ 今日天气")
-        weather_component = gr.HTML(value=render_sidebar_weather())
+        gr.HTML(value=render_sidebar_weather())
 
+    # 2. 右侧主区域
     gr.Markdown("# 🎓 大学生 AI 私人助手")
 
-    # 🌟 1. 去掉 type="messages"，用默认（元组格式）
+    # 3. 聊天框（独立的，千万别缩进到下面的折叠框里）
     chatbot = gr.Chatbot(label="聊天记录", height=500)
 
-    with gr.Row():
-        with gr.Column(scale=8):
-            msg_box = gr.Textbox(show_label=False, placeholder="输入你的问题... (支持上传 PDF/Word/图片)",
-                                 container=False)
-        with gr.Column(scale=2):
-            file_upload = gr.File(label="上传参考文件",
-                                  file_types=[".pdf", ".docx", ".doc", ".txt", ".jpg", ".jpeg", ".png"],
-                                  file_count="multiple", type="filepath")
+    # 4. 输入区
+    msg_box = gr.MultimodalTextbox(
+        show_label=False,
+        file_types=[".pdf", ".docx", ".doc", ".txt", ".jpg", ".jpeg", ".png"],
+        placeholder="输入你的问题... (点击左侧回形针上传)",
+        container=False
+    )
 
-    submit_btn = gr.Button("发送", variant="primary")
+    # 5. 多文件补充折叠区（在外面，不在聊天框里）
+    with gr.Accordion("➕ 需要上传多个文件？点此展开", open=False):
+        extra_files = gr.File(
+            label="补充上传文档或图片 (支持多选)",
+            file_types=[".pdf", ".docx", ".doc", ".txt", ".jpg", ".jpeg", ".png"],
+            file_count="multiple",
+            type="filepath"
+        )
 
 
-    def respond(message, chat_history, model_choice, uploaded_files):
-        if not message and not uploaded_files:
-            return chat_history, ""
+    # 6. 响应逻辑
+    def respond(multimodal_msg, chat_history, model_choice, extra_uploaded_files):
+        if not multimodal_msg and not extra_uploaded_files:
+            return chat_history, {"text": "", "files": []}, None
 
-        display_msg = message
-        if uploaded_files:
-            display_msg += f"\n📎 [上传了 {len(uploaded_files)} 个附件]"
+        user_text = ""
+        files_from_clip = []
+        if multimodal_msg:
+            user_text = multimodal_msg.get("text", "")
+            files_from_clip = multimodal_msg.get("files", [])
 
-        # 1. 转换为极其纯净的字典格式
-        clean_history = []
-        for msg in chat_history:
-            if isinstance(msg, dict) and "role" in msg:
-                clean_history.append(msg)
-            elif isinstance(msg, (list, tuple)) and len(msg) == 2:
-                clean_history.append({"role": "user", "content": str(msg[0])})
-                clean_history.append({"role": "assistant", "content": str(msg[1] or "")})
+        all_files = list(files_from_clip)
+        if extra_uploaded_files:
+            all_files.extend(extra_uploaded_files)
 
-        # 2. 追加新消息
-        clean_history.append({"role": "user", "content": display_msg})
-        clean_history.append({"role": "assistant", "content": ""})
+        display_msg = user_text
+        if all_files:
+            display_msg += f"\n📎 [共上传了 {len(all_files)} 个附件]"
 
-        # 初始状态直接抛出
-        yield clean_history, ""
+        chat_history.append({"role": "user", "content": display_msg})
+        chat_history.append({"role": "assistant", "content": ""})
 
-        history_for_llm = clean_history[:-2]
+        yield chat_history, {"text": "", "files": []}, None
+
+        history_for_llm = chat_history[:-2]
 
         bot_response = ""
         try:
-            for chunk in chat_interface(message, history_for_llm, model_choice, uploaded_files):
-                if chunk is None:
-                    continue
+            file_paths = []
+            for f in all_files:
+                file_paths.append(f.name if hasattr(f, 'name') else str(f))
+
+            for chunk in chat_interface(user_text, history_for_llm, model_choice, file_paths):
+                if chunk is None: continue
                 bot_response = chunk
 
-                # 🌟 核心保护：每次更新前，死死盯住列表长度，绝不越界
-                if len(clean_history) >= 2:
-                    clean_history[-1]["content"] = bot_response
-                yield clean_history, ""
+                if len(chat_history) > 0:
+                    chat_history[-1]["content"] = bot_response
+                yield chat_history, {"text": "", "files": []}, None
 
         except Exception as e:
-            if len(clean_history) >= 2:
-                clean_history[-1]["content"] = f"【前端报错】: {str(e)}"
-            yield clean_history, ""
+            if len(chat_history) > 0:
+                chat_history[-1]["content"] = f"【前端报错】: {str(e)}"
+            yield chat_history, {"text": "", "files": []}, None
 
 
-    msg_box.submit(respond, [msg_box, chatbot, model_dropdown, file_upload], [chatbot, msg_box])
-    submit_btn.click(respond, [msg_box, chatbot, model_dropdown, file_upload], [chatbot, msg_box])
+    msg_box.submit(
+        respond,
+        inputs=[msg_box, chatbot, model_dropdown, extra_files],
+        outputs=[chatbot, msg_box, extra_files]
+    )
 
 if __name__ == "__main__":
-    demo.launch(share=False)
+    demo.launch(share=False, show_error=True)
