@@ -5,3 +5,5 @@ __pycache__/
 .env
 App/.env
 App/.gradio/
+.venv312/
+App/chroma_db/

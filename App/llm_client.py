@@ -1,6 +1,8 @@
 import dashscope
 from http import HTTPStatus
 from skills import get_weather_text_for_llm
+from retriever import retrieve
+
 
 def generate_reply(message, history, model_choice, api_key):
     """核心对话逻辑：负责调用 Qwen 模型并流式返回"""
@@ -16,10 +18,18 @@ def generate_reply(message, history, model_choice, api_key):
         if any(keyword in message for keyword in ["天气", "下雨", "气温", "冷", "热"]):
             weather_info = get_weather_text_for_llm("Colchester")
 
+        # 1.5 检索本地知识库，召回与问题相关的素材
+        rag_context, rag_sources = retrieve(message, top_k=4)
+
         # 2. 构建 System Prompt
         system_prompt = "你是一个乐于助人的大学生助手。"
         if weather_info:
             system_prompt += f"\n【实时系统数据】：{weather_info}。请根据这个真实数据回答用户。"
+        if rag_context:
+            system_prompt += (
+                f"\n【知识库参考素材】：\n{rag_context}\n"
+                "请优先依据以上真实素材回答；素材里没有的信息不要编造，也不要照搬原文。"
+            )
 
         # 3. 构建 messages
         messages = [{'role': 'system', 'content': system_prompt}]
@@ -41,10 +51,10 @@ def generate_reply(message, history, model_choice, api_key):
         partial_response = ""
         for response in responses:
             if response.status_code != HTTPStatus.OK:
-                yield f"【API报错】状态码: {response.status_code} | 错误码: {response.code} | 错误信息: {response.message}"
+                yield f"【API报错】状态码：{response.status_code} | 错误码：{response.code} | 错误信息：{response.message}"
                 break
             partial_response += response.output.choices[0].message.content
             yield partial_response
 
     except Exception as e:
-        yield f"【代码运行异常】: {str(e)}"
+        yield f"【代码运行异常】：{str(e)}"
