@@ -37,7 +37,7 @@ def chat_interface(message, history, model_choice, uploaded_files):
 # ==========================================
 # UI 布局
 # ==========================================
-with gr.Blocks(title="Qwen 多模型助手") as demo:
+with gr.Blocks(title="Campus Copilot") as demo:
     # 1. 侧边栏
     with gr.Sidebar(label="设置", open=True):
         gr.Markdown("### ⚙️ 助手配置")
