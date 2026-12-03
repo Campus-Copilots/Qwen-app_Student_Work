@@ -1,9 +1,15 @@
 import gradio as gr
 import os
+import sys
 from dotenv import load_dotenv
 
 from skills import get_weather_data
 from llm_client import generate_reply
+
+# 定位项目根目录（main.py 在 App/ 下，上一级就是根）
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(_PROJECT_ROOT)          # 把工作目录切到项目根
+sys.path.insert(0, _PROJECT_ROOT)
 
 load_dotenv()
 MY_API_KEY = os.getenv("DASHSCOPE_API_KEY")
