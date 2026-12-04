@@ -24,11 +24,30 @@ MY_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 def render_sidebar_weather(city_name="西安市", city_code="101110101"):
     current_temp, high, low, weather_type = get_weather_data(city_code)
     if current_temp is None: return "天气获取失败"
+
     temp_clean = str(current_temp).replace("°C", "").replace("℃", "")
     icon = "☀️" if "晴" in weather_type else "🌧️" if "雨" in weather_type else "☁️"
-    return f"""<div style="text-align:center; padding:10px; background:white; border-radius:10px;">
-    <div style="font-size:2rem;">{icon}</div><div><b>{city_name}</b> {temp_clean}°C</div>
-    <div style="font-size:0.8rem; color:gray;">{weather_type} | {low}~{high}</div></div>"""
+
+    # 🌟 核心修改：利用 CSS 变量 var(--block-background-fill) 让 Gradio 自动适配深浅色
+    return f"""
+    <div style="
+        text-align: center; 
+        padding: 15px; 
+        background: var(--block-background-fill); 
+        border: 1px solid var(--border-color-primary);
+        border-radius: 12px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    ">
+        <div style="font-size: 2.5rem; margin-bottom: 5px;">{icon}</div>
+        <div style="font-size: 1.1rem;">
+            <b>{city_name}</b> 
+            <span style="color: #007bff; font-weight: bold; font-size: 1.3rem;">{temp_clean}°C</span>
+        </div>
+        <div style="font-size: 0.85rem; color: var(--body-text-color-subdued); margin-top: 5px;">
+            {weather_type} | {low} ~ {high}
+        </div>
+    </div>
+    """
 
 
 def chat_interface(message, history, model_choice, uploaded_files):
@@ -49,6 +68,96 @@ with gr.Blocks(title="Campus Copilot") as demo:
                                      label="选择大模型")
         gr.Markdown("### 🌤️ 今日天气")
         gr.HTML(value=render_sidebar_weather())
+
+        with gr.Accordion("📝 我的行程待办", open=False):
+            todo_state = gr.State(["去大雁塔看喷泉", "吃正宗的羊肉泡馍", "打卡陕西历史博物馆"])
+            todo_list = gr.CheckboxGroup(
+                choices=["去大雁塔看喷泉", "吃正宗的羊肉泡馍", "打卡陕西历史博物馆"],
+                value=[],
+                label="勾选即完成并自动移除",
+                interactive=True
+            )
+            with gr.Row():
+                new_task = gr.Textbox(
+                    show_label=False,
+                    placeholder="添加新计划...",
+                    container=False,
+                    scale=4
+                )
+                add_task_btn = gr.Button("➕ 添加", scale=1, variant="secondary")
+
+
+            def add_todo(task, current_state):
+                task = task.strip()
+                if task and task not in current_state:
+                    current_state.append(task)
+                return gr.update(choices=current_state, value=[]), "", current_state
+
+
+            def complete_todo(checked_items, current_state):
+                if not checked_items:
+                    return gr.update(), current_state
+                new_state = [item for item in current_state if item not in checked_items]
+                return gr.update(choices=new_state, value=[]), new_state
+
+
+            new_task.submit(add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
+            add_task_btn.click(add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
+            todo_list.change(complete_todo, inputs=[todo_list, todo_state], outputs=[todo_list, todo_state])
+
+        with gr.Accordion("💰 旅游小账本", open=False):
+            ledger_state = gr.State([])
+            total_expense = gr.State(0.0)
+
+            total_display = gr.HTML(
+                "<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ 0.00</div>")
+
+            with gr.Row():
+                expense_amt = gr.Number(placeholder="金额", show_label=False, container=False, scale=3, minimum=0)
+                expense_note = gr.Textbox(placeholder="备注(如:吃饭)", show_label=False, container=False, scale=5)
+
+            with gr.Row():
+                add_expense_btn = gr.Button("💸 记一笔", variant="secondary", size="sm")
+                clear_ledger_btn = gr.Button("🗑️ 清空", variant="stop", size="sm")
+
+            ledger_display = gr.Textbox(
+                show_label=False,
+                lines=3,
+                interactive=False,
+                container=False,
+                placeholder="暂无消费记录"
+            )
+
+
+            def add_expense(amount, note, current_ledger, current_total):
+                if amount is None or amount <= 0:
+                    return current_ledger, current_total, gr.update(), gr.update(), None, ""
+                note = note.strip() if note else "其他"
+                record = f"• {note}: ¥{amount:.2f}"
+                current_ledger.append(record)
+                current_total += amount
+                new_total_html = f"<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ {current_total:.2f}</div>"
+                new_ledger_text = "\n".join(current_ledger)
+                return current_ledger, current_total, new_total_html, new_ledger_text, None, ""
+
+
+            add_expense_btn.click(
+                add_expense,
+                inputs=[expense_amt, expense_note, ledger_state, total_expense],
+                outputs=[ledger_state, total_expense, total_display, ledger_display, expense_amt, expense_note]
+            )
+
+
+            def clear_ledger():
+                return [], 0.0, "<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ 0.00</div>", ""
+
+
+            clear_ledger_btn.click(
+                clear_ledger,
+                inputs=None,
+                outputs=[ledger_state, total_expense, total_display, ledger_display]
+            )
+
         gr.Markdown("### 🗺️ 西安 3D 导览")
         gr.HTML(
             '<a href="http://127.0.0.1:8080" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; width: 100%; box-sizing: border-box;">打开 3D 地图</a>')
