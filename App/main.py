@@ -28,7 +28,6 @@ def render_sidebar_weather(city_name="西安市", city_code="101110101"):
     temp_clean = str(current_temp).replace("°C", "").replace("℃", "")
     icon = "☀️" if "晴" in weather_type else "🌧️" if "雨" in weather_type else "☁️"
 
-    # 🌟 核心修改：利用 CSS 变量 var(--block-background-fill) 让 Gradio 自动适配深浅色
     return f"""
     <div style="
         text-align: center; 
@@ -63,11 +62,59 @@ with gr.Blocks(title="Campus Copilot") as demo:
     stop_state = gr.State(False)
 
     with gr.Sidebar(label="设置", open=True):
-        gr.Markdown("### ⚙️ 助手配置")
-        model_dropdown = gr.Dropdown(choices=["qwen-flash", "qwen-plus", "qwen-vl-max"], value="qwen-flash",
-                                     label="选择大模型")
+        # 🌟 1. 顶部统一风格的下拉菜单（实时切换外观，不刷新页面）
+        gr.HTML("""
+        <div style="margin-bottom: 15px;">
+            <label style="font-size: 0.9rem; font-weight: bold; color: var(--body-text-color-subdued); margin-bottom: 5px; display: block;">
+                🎨 界面外观模式
+            </label>
+            <select onchange="
+                let mode = this.value;
+                if (mode === 'dark') {
+                    document.body.classList.add('dark');
+                    document.documentElement.style.colorScheme = 'dark';
+                } else if (mode === 'light') {
+                    document.body.classList.remove('dark');
+                    document.documentElement.style.colorScheme = 'light';
+                } else {
+                    // 恢复系统默认
+                    document.body.classList.remove('dark');
+                    document.documentElement.style.colorScheme = '';
+                }
+            " style="
+                width: 100%;
+                background: var(--button-secondary-background-fill); 
+                color: var(--button-secondary-text-color); 
+                border: 1px solid var(--border-color-primary); 
+                padding: 8px 10px; 
+                border-radius: 8px; 
+                cursor: pointer; 
+                font-weight: bold;
+                font-size: 0.9rem;
+                outline: none;
+            ">
+                <option value="auto" selected>🖥️ 跟随系统</option>
+                <option value="light">☀️ 亮色模式</option>
+                <option value="dark">🌙 暗色模式</option>
+            </select>
+        </div>
+        """)
+
+        # 2. 天气（直接展示）
         gr.Markdown("### 🌤️ 今日天气")
         gr.HTML(value=render_sidebar_weather())
+
+        # 3. 折叠面板们
+        with gr.Accordion("⚙️ 助手与大模型配置", open=False):
+            model_dropdown = gr.Dropdown(
+                choices=["qwen-flash", "qwen-plus", "qwen-vl-max"],
+                value="qwen-flash",
+                label="选择大模型"
+            )
+
+        with gr.Accordion("🗺️ 西安 3D 导览", open=False):
+            gr.HTML(
+                '<a href="http://127.0.0.1:8080" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; width: 100%; box-sizing: border-box;">打开 3D 地图</a>')
 
         with gr.Accordion("📝 我的行程待办", open=False):
             todo_state = gr.State(["去大雁塔看喷泉", "吃正宗的羊肉泡馍", "打卡陕西历史博物馆"])
@@ -78,14 +125,8 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 interactive=True
             )
             with gr.Row():
-                new_task = gr.Textbox(
-                    show_label=False,
-                    placeholder="添加新计划...",
-                    container=False,
-                    scale=4
-                )
+                new_task = gr.Textbox(show_label=False, placeholder="添加新计划...", container=False, scale=4)
                 add_task_btn = gr.Button("➕ 添加", scale=1, variant="secondary")
-
 
             def add_todo(task, current_state):
                 task = task.strip()
@@ -93,13 +134,11 @@ with gr.Blocks(title="Campus Copilot") as demo:
                     current_state.append(task)
                 return gr.update(choices=current_state, value=[]), "", current_state
 
-
             def complete_todo(checked_items, current_state):
                 if not checked_items:
                     return gr.update(), current_state
                 new_state = [item for item in current_state if item not in checked_items]
                 return gr.update(choices=new_state, value=[]), new_state
-
 
             new_task.submit(add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
             add_task_btn.click(add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
@@ -108,7 +147,6 @@ with gr.Blocks(title="Campus Copilot") as demo:
         with gr.Accordion("💰 旅游小账本", open=False):
             ledger_state = gr.State([])
             total_expense = gr.State(0.0)
-
             total_display = gr.HTML(
                 "<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ 0.00</div>")
 
@@ -120,14 +158,8 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 add_expense_btn = gr.Button("💸 记一笔", variant="secondary", size="sm")
                 clear_ledger_btn = gr.Button("🗑️ 清空", variant="stop", size="sm")
 
-            ledger_display = gr.Textbox(
-                show_label=False,
-                lines=3,
-                interactive=False,
-                container=False,
-                placeholder="暂无消费记录"
-            )
-
+            ledger_display = gr.Textbox(show_label=False, lines=3, interactive=False, container=False,
+                                        placeholder="暂无消费记录")
 
             def add_expense(amount, note, current_ledger, current_total):
                 if amount is None or amount <= 0:
@@ -137,9 +169,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 current_ledger.append(record)
                 current_total += amount
                 new_total_html = f"<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ {current_total:.2f}</div>"
-                new_ledger_text = "\n".join(current_ledger)
-                return current_ledger, current_total, new_total_html, new_ledger_text, None, ""
-
+                return current_ledger, current_total, new_total_html, "\n".join(current_ledger), None, ""
 
             add_expense_btn.click(
                 add_expense,
@@ -147,40 +177,27 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 outputs=[ledger_state, total_expense, total_display, ledger_display, expense_amt, expense_note]
             )
 
-
             def clear_ledger():
                 return [], 0.0, "<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ 0.00</div>", ""
 
+            clear_ledger_btn.click(clear_ledger, inputs=None,
+                                   outputs=[ledger_state, total_expense, total_display, ledger_display])
 
-            clear_ledger_btn.click(
-                clear_ledger,
-                inputs=None,
-                outputs=[ledger_state, total_expense, total_display, ledger_display]
-            )
-
-        gr.Markdown("### 🗺️ 西安 3D 导览")
-        gr.HTML(
-            '<a href="http://127.0.0.1:8080" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; width: 100%; box-sizing: border-box;">打开 3D 地图</a>')
-
+    # ======= 右侧主区域 =======
     gr.Markdown("# 🎓 大学生 AI 私人助手")
 
     chatbot = gr.Chatbot(label="聊天记录", height=500)
 
-    # 🌟 1. 输入框改回单行，这样回车就是直接发送
     msg_box = gr.Textbox(
         show_label=False,
         placeholder="输入你的问题... (按 Enter 发送)",
         container=True
     )
 
-    # 🌟 2. 按钮和文件上传框并排
     with gr.Row():
         with gr.Column(scale=1):
-            # 只剩停止按钮了
             stop_btn = gr.Button("🛑 停止生成", variant="stop")
-
         with gr.Column(scale=3):
-            # 折叠面板包住文件上传框
             with gr.Accordion("📎 需要上传文档或图片？点此展开", open=False):
                 file_upload = gr.File(
                     label="支持多选 (.pdf, .docx, .jpg 等)",
@@ -189,7 +206,6 @@ with gr.Blocks(title="Campus Copilot") as demo:
                     type="filepath",
                     height=100
                 )
-
 
     def respond(user_text, chat_history, model_choice, uploaded_files, current_stop_state):
         global STOP_GENERATION_FLAG
@@ -229,7 +245,6 @@ with gr.Blocks(title="Campus Copilot") as demo:
                     content = text_content
                 clean_history.append({"role": role, "content": str(content)})
 
-        # 🌟 拦截空内容发送
         if not user_text and not uploaded_files:
             return clean_history, "", None, False
 
@@ -276,21 +291,17 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 clean_history[-1]["content"] = f"【前端报错】: {str(e)}"
             yield clean_history, "", None, False
 
-
-    # 🌟 回车键发送
     msg_box.submit(
         respond,
         inputs=[msg_box, chatbot, model_dropdown, file_upload, stop_state],
         outputs=[chatbot, msg_box, file_upload, stop_state]
     )
 
-    # 🌟 停止按钮事件
     def trigger_stop():
         global STOP_GENERATION_FLAG
         STOP_GENERATION_FLAG = True
         llm_client.IS_STOPPED = True
         return True
-
 
     stop_btn.click(
         fn=trigger_stop,
@@ -318,10 +329,9 @@ if __name__ == "__main__":
                 except OSError:
                     port += 1
 
-
         threading.Thread(target=start_static_server, daemon=True).start()
 
     favicon_file = os.path.join(APP_DIR, "Campus_Copilot.png")
     if not os.path.exists(favicon_file): favicon_file = None
 
-    demo.launch(share=False, show_error=True, favicon_path=favicon_file)
+    demo.launch(share=False, show_error=True, favicon_path=favicon_file, theme=gr.themes.Soft())
