@@ -7,6 +7,9 @@ import pypdf
 import docx
 from skills import get_weather_text_for_llm
 
+# 🌟 全局停止标志位，默认 False
+IS_STOPPED = False
+
 # 把项目根目录加入导入路径，以便使用 src/ 下的检索模块
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
@@ -202,6 +205,11 @@ def generate_reply(message, history, model_choice, api_key):
         # 8. 流式解析
         partial_response = ""
         for response in responses:
+            # 🌟 每次要处理数据前，先检查全局电闸
+            if IS_STOPPED:
+                print("🛑 收到停止指令，已终止 API 数据流输出！")
+                break
+
             if response.status_code != HTTPStatus.OK:
                 yield f"【API报错】{response.code} - {response.message}"
                 break

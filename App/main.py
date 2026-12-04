@@ -2,19 +2,19 @@ import gradio as gr
 import os
 import sys
 from dotenv import load_dotenv
-from fastapi.staticfiles import StaticFiles  # 引入 FastAPI 静态文件服务
-
-from skills import get_weather_data
-from llm_client import generate_reply
-
 import threading
 import http.server
 import socketserver
 from functools import partial
 
-# 定位项目根目录（main.py 在 App/ 下，上一级就是根）
+from skills import get_weather_data
+import llm_client
+from llm_client import generate_reply
+
+STOP_GENERATION_FLAG = False
+
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.chdir(_PROJECT_ROOT)  # 把工作目录切到项目根
+os.chdir(_PROJECT_ROOT)
 sys.path.insert(0, _PROJECT_ROOT)
 
 load_dotenv()
@@ -35,144 +35,184 @@ def chat_interface(message, history, model_choice, uploaded_files):
     msg_dict = {"text": message, "files": []}
     if uploaded_files:
         for f in uploaded_files:
-            msg_dict["files"].append(f.name if hasattr(f, 'name') else f)
+            file_path = f.name if hasattr(f, 'name') else str(f)
+            msg_dict["files"].append(file_path)
     yield from generate_reply(msg_dict, history, model_choice, MY_API_KEY)
 
 
-# ==========================================
-# UI 布局
-# ==========================================
 with gr.Blocks(title="Campus Copilot") as demo:
-    # 🌟 合并为一个完整的侧边栏
+    stop_state = gr.State(False)
+
     with gr.Sidebar(label="设置", open=True):
         gr.Markdown("### ⚙️ 助手配置")
         model_dropdown = gr.Dropdown(choices=["qwen-flash", "qwen-plus", "qwen-vl-max"], value="qwen-flash",
                                      label="选择大模型")
-
         gr.Markdown("### 🌤️ 今日天气")
         gr.HTML(value=render_sidebar_weather())
-
         gr.Markdown("### 🗺️ 西安 3D 导览")
-        gr.HTML('''
-            <a href="http://127.0.0.1:8080" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; width: 100%; box-sizing: border-box;">
-                打开 3D 地图
-            </a>
-        ''')
+        gr.HTML(
+            '<a href="http://127.0.0.1:8080" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; width: 100%; box-sizing: border-box;">打开 3D 地图</a>')
 
-    # 2. 右侧主区域
     gr.Markdown("# 🎓 大学生 AI 私人助手")
 
-    # 3. 聊天框
     chatbot = gr.Chatbot(label="聊天记录", height=500)
 
-    # 4. 输入区
-    msg_box = gr.MultimodalTextbox(
+    # 🌟 1. 输入框改回单行，这样回车就是直接发送
+    msg_box = gr.Textbox(
         show_label=False,
-        file_types=[".pdf", ".docx", ".doc", ".txt", ".jpg", ".jpeg", ".png"],
-        placeholder="输入你的问题... (点击左侧回形针上传)",
-        container=False
+        placeholder="输入你的问题... (按 Enter 发送)",
+        container=True
     )
 
-    # 5. 多文件补充折叠区
-    with gr.Accordion("➕ 需要上传多个文件？点此展开", open=False):
-        extra_files = gr.File(
-            label="补充上传文档或图片 (支持多选)",
-            file_types=[".pdf", ".docx", ".doc", ".txt", ".jpg", ".jpeg", ".png"],
-            file_count="multiple",
-            type="filepath"
-        )
+    # 🌟 2. 按钮和文件上传框并排
+    with gr.Row():
+        with gr.Column(scale=1):
+            # 只剩停止按钮了
+            stop_btn = gr.Button("🛑 停止生成", variant="stop")
+
+        with gr.Column(scale=3):
+            # 折叠面板包住文件上传框
+            with gr.Accordion("📎 需要上传文档或图片？点此展开", open=False):
+                file_upload = gr.File(
+                    label="支持多选 (.pdf, .docx, .jpg 等)",
+                    file_types=[".pdf", ".docx", ".doc", ".txt", ".jpg", ".jpeg", ".png"],
+                    file_count="multiple",
+                    type="filepath",
+                    height=100
+                )
 
 
-    # 6. 响应逻辑
-    def respond(multimodal_msg, chat_history, model_choice, extra_uploaded_files):
-        if not multimodal_msg and not extra_uploaded_files:
-            return chat_history, {"text": "", "files": []}, None
+    def respond(user_text, chat_history, model_choice, uploaded_files, current_stop_state):
+        global STOP_GENERATION_FLAG
+        STOP_GENERATION_FLAG = False
+        llm_client.IS_STOPPED = False
 
-        user_text = ""
-        files_from_clip = []
-        if multimodal_msg:
-            user_text = multimodal_msg.get("text", "")
-            files_from_clip = multimodal_msg.get("files", [])
+        if current_stop_state:
+            return chat_history, "", None, False
 
-        all_files = list(files_from_clip)
-        if extra_uploaded_files:
-            all_files.extend(extra_uploaded_files)
+        user_text = user_text.strip() if user_text else ""
+
+        clean_history = []
+        for msg in chat_history:
+            role = ""
+            content = ""
+            if isinstance(msg, dict):
+                role = msg.get("role", "")
+                content = msg.get("content", "")
+            elif hasattr(msg, "role") and hasattr(msg, "content"):
+                role = msg.role
+                content = msg.content
+            elif isinstance(msg, (list, tuple)) and len(msg) == 2:
+                clean_history.append({"role": "user", "content": str(msg[0])})
+                clean_history.append({"role": "assistant", "content": str(msg[1] or "")})
+                continue
+            else:
+                continue
+
+            if role and content is not None:
+                if isinstance(content, list):
+                    text_content = ""
+                    for item in content:
+                        if isinstance(item, dict) and "text" in item:
+                            text_content += item["text"]
+                        elif isinstance(item, str):
+                            text_content += item
+                    content = text_content
+                clean_history.append({"role": role, "content": str(content)})
+
+        # 🌟 拦截空内容发送
+        if not user_text and not uploaded_files:
+            return clean_history, "", None, False
 
         display_msg = user_text
-        if all_files:
-            display_msg += f"\n📎 [共上传了 {len(all_files)} 个附件]"
+        if uploaded_files:
+            display_msg += f"\n📎 [共上传了 {len(uploaded_files)} 个附件]"
 
-        chat_history.append({"role": "user", "content": display_msg})
-        chat_history.append({"role": "assistant", "content": ""})
+        clean_history.append({"role": "user", "content": display_msg})
+        clean_history.append({"role": "assistant", "content": ""})
 
-        yield chat_history, {"text": "", "files": []}, None
+        yield clean_history, "", None, False
 
-        history_for_llm = chat_history[:-2]
+        history_for_llm = [(msg["role"], msg["content"]) for msg in clean_history[:-2]]
 
         bot_response = ""
         try:
-            file_paths = []
-            for f in all_files:
-                file_paths.append(f.name if hasattr(f, 'name') else str(f))
-
-            for chunk in chat_interface(user_text, history_for_llm, model_choice, file_paths):
+            for chunk in chat_interface(user_text, history_for_llm, model_choice, uploaded_files):
+                if STOP_GENERATION_FLAG or llm_client.IS_STOPPED or stop_state.value:
+                    print("🛑 检测到停止指令，已中断前端渲染！")
+                    break
                 if chunk is None: continue
-                bot_response = chunk
 
-                if len(chat_history) > 0:
-                    chat_history[-1]["content"] = bot_response
-                yield chat_history, {"text": "", "files": []}, None
+                if isinstance(chunk, list):
+                    text_chunk = ""
+                    for item in chunk:
+                        if isinstance(item, dict) and "text" in item:
+                            text_chunk += item["text"]
+                        elif isinstance(item, str):
+                            text_chunk += item
+                    bot_response = text_chunk
+                else:
+                    bot_response = chunk
+
+                if len(clean_history) > 0:
+                    clean_history[-1]["content"] = str(bot_response)
+                yield clean_history, "", None, False
+
+            if len(clean_history) > 0:
+                clean_history[-1]["content"] = str(bot_response)
+            yield clean_history, "", None, False
 
         except Exception as e:
-            if len(chat_history) > 0:
-                chat_history[-1]["content"] = f"【前端报错】: {str(e)}"
-            yield chat_history, {"text": "", "files": []}, None
+            if len(clean_history) > 0:
+                clean_history[-1]["content"] = f"【前端报错】: {str(e)}"
+            yield clean_history, "", None, False
 
 
+    # 🌟 回车键发送
     msg_box.submit(
         respond,
-        inputs=[msg_box, chatbot, model_dropdown, extra_files],
-        outputs=[chatbot, msg_box, extra_files]
+        inputs=[msg_box, chatbot, model_dropdown, file_upload, stop_state],
+        outputs=[chatbot, msg_box, file_upload, stop_state]
+    )
+
+    # 🌟 停止按钮事件
+    def trigger_stop():
+        global STOP_GENERATION_FLAG
+        STOP_GENERATION_FLAG = True
+        llm_client.IS_STOPPED = True
+        return True
+
+
+    stop_btn.click(
+        fn=trigger_stop,
+        inputs=None,
+        outputs=[stop_state],
+        queue=False
     )
 
 if __name__ == "__main__":
-    # 🌟 1. 在后台悄悄启动一个 8080 端口的本地服务器
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
     static_dir = os.path.join(APP_DIR, "xian-guide")
 
     if os.path.exists(static_dir):
-        # 🌟 升级版：自动寻找可用端口，防止组员电脑端口冲突
         def start_static_server():
             os.chdir(static_dir)
             Handler = partial(http.server.SimpleHTTPRequestHandler, directory=static_dir)
             socketserver.TCPServer.allow_reuse_address = True
-
-            # 从 8080 开始尝试，如果被占用就试 8081, 8082...
             port = 8080
             while port <= 8090:
                 try:
                     httpd = socketserver.TCPServer(("", port), Handler)
                     print(f"✅ 3D 导览独立服务已启动: http://127.0.0.1:{port}")
                     httpd.serve_forever()
-                    break  # 如果启动成功，就跳出循环
+                    break
                 except OSError:
-                    port += 1  # 端口被占，换下一个
+                    port += 1
 
 
-        # 开启后台线程
         threading.Thread(target=start_static_server, daemon=True).start()
-    else:
-        print("⚠️ 找不到 xian-guide 文件夹！")
 
-    # 🌟 2. 正常启动 Gradio 主程序
-    # 修复图标路径：强制使用绝对路径
     favicon_file = os.path.join(APP_DIR, "Campus_Copilot.png")
-    if not os.path.exists(favicon_file):
-        favicon_file = None
-        print("⚠️ 没找到 Campus_Copilot.png 图标")
+    if not os.path.exists(favicon_file): favicon_file = None
 
-    demo.launch(
-        share=False,
-        show_error=True,
-        favicon_path=favicon_file
-    )
+    demo.launch(share=False, show_error=True, favicon_path=favicon_file)
