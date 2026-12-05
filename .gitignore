@@ -8,3 +8,5 @@ App/.gradio/
 .venv312/
 App/chroma_db/
 chroma_db/
+*.log
+.vscode/

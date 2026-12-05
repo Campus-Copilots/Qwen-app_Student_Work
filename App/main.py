@@ -1,6 +1,7 @@
 import gradio as gr
 import os
 import sys
+import json
 from dotenv import load_dotenv
 import threading
 import http.server
@@ -56,6 +57,70 @@ def chat_interface(message, history, model_choice, uploaded_files):
             file_path = f.name if hasattr(f, 'name') else str(f)
             msg_dict["files"].append(file_path)
     yield from generate_reply(msg_dict, history, model_choice, MY_API_KEY)
+
+
+def ask_llm_text(question, landmark=None):
+    """供 3D 地图页面调用：把问题交给千问 RAG，同步返回最终纯文本回答。"""
+    text = question.strip()
+    if landmark:
+        text = f"当前关注地点：{landmark}。\n问题：{text}"
+    msg = {"text": text, "files": []}
+    final = ""
+    try:
+        for chunk in generate_reply(msg, [], "qwen-flash", MY_API_KEY):
+            if chunk is None:
+                continue
+            if isinstance(chunk, list):
+                parts = []
+                for item in chunk:
+                    if isinstance(item, dict):
+                        parts.append(item.get("text", ""))
+                    else:
+                        parts.append(str(item))
+                final = "".join(parts)
+            else:
+                final = str(chunk)
+    except Exception as e:
+        return f"【调用失败】{e}"
+    return final or "（助手暂时没有返回内容，请换个问法试试）"
+
+
+class GuideHandler(http.server.SimpleHTTPRequestHandler):
+    """3D 地图静态服务 + 本地 AI 问答接口 /api/ask。"""
+
+    def _send_json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
+    def do_POST(self):
+        if self.path.rstrip("/") == "/api/ask":
+            try:
+                length = int(self.headers.get("Content-Length", 0) or 0)
+                raw = self.rfile.read(length) if length else b"{}"
+                data = json.loads(raw.decode("utf-8") or "{}")
+                question = (data.get("question") or "").strip()
+                landmark = data.get("landmark") or None
+                if not question:
+                    self._send_json(400, {"answer": "请输入问题。"})
+                    return
+                answer = ask_llm_text(question, landmark)
+                self._send_json(200, {"answer": answer})
+            except Exception as e:
+                self._send_json(500, {"answer": f"【服务异常】{e}"})
+        else:
+            self.send_error(404)
 
 
 with gr.Blocks(title="Campus Copilot") as demo:
@@ -316,13 +381,12 @@ if __name__ == "__main__":
 
     if os.path.exists(static_dir):
         def start_static_server():
-            os.chdir(static_dir)
-            Handler = partial(http.server.SimpleHTTPRequestHandler, directory=static_dir)
-            socketserver.TCPServer.allow_reuse_address = True
+            Handler = partial(GuideHandler, directory=static_dir)
+            socketserver.ThreadingTCPServer.allow_reuse_address = True
             port = 8080
             while port <= 8090:
                 try:
-                    httpd = socketserver.TCPServer(("", port), Handler)
+                    httpd = socketserver.ThreadingTCPServer(("", port), Handler)
                     print(f"✅ 3D 导览独立服务已启动: http://127.0.0.1:{port}")
                     httpd.serve_forever()
                     break

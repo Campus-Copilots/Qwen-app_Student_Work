@@ -20,7 +20,10 @@
   <input id="searchInput" type="text" placeholder="搜索美食、景点关键词，如：泡馍、喷泉、免费…" aria-label="搜索"/>
   <button id="searchBtn" type="button">搜索</button>
 </div>
-<button class="reset" id="resetBtn" type="button">重置视角</button>
+<div class="top-actions">
+  <button class="reset" id="collapseAll" type="button">收起所有</button>
+  <button class="reset" id="resetBtn" type="button">重置视角</button>
+</div>
 
 <div class="panel" id="panel" role="dialog" aria-modal="false">
   <div class="panel-hd">
@@ -31,7 +34,16 @@
   <div class="panel-bd" id="pBody"></div>
 </div>
 
+<div class="ai-answer" id="aiAnswer" style="display:none">
+  <div class="ai-hd">
+    <span>🤖 AI 小导游</span>
+    <button class="close" id="aiClose" type="button" aria-label="收起 AI 回答">✕</button>
+  </div>
+  <div class="ai-bd" id="aiBody"></div>
+</div>
+
 <div class="cards" id="cards"></div>
+<button class="cards-hide" id="cardsHide" type="button" style="display:none">收起列表 ✕</button>
 <div class="hint">拖动旋转 · 滚轮缩放 · 点击建筑查看详情 · Esc 关闭面板</div>
 
 <script type="importmap">
@@ -280,15 +292,28 @@ function demoAnswer(d, q){
     return d.intro + '\n\n（演示模式：接入 Qwen API 后将由大模型生成更个性化回答）';
   return `这里是「${d.name}」小导游的演示回答。\n你问的是：「${q}」。\n本地演示模式只内置了美食、交通、简介三类知识——接入 Qwen API 后，这种问题就能由大模型自由回答了！`;
 }
-document.getElementById('pClose').onclick = () => panel.classList.remove('show');
-addEventListener('keydown', e => { if (e.key === 'Escape') panel.classList.remove('show'); });
-
-// 全局搜索 → 推荐卡片 
+// 全局搜索 → AI 回答 + 本地推荐卡片
 const cardsBox = document.getElementById('cards');
-function doSearch(){
-  const q = document.getElementById('searchInput').value.trim();
+const aiBox = document.getElementById('aiAnswer');
+const aiBody = document.getElementById('aiBody');
+const aiClose = document.getElementById('aiClose');
+const cardsHide = document.getElementById('cardsHide');
+const collapseAll = document.getElementById('collapseAll');
+
+function hideAllOverlays(){
+  panel.classList.remove('show');
+  aiBox.style.display = 'none';
   cardsBox.innerHTML = '';
-  if (!q) return;
+  cardsHide.style.display = 'none';
+}
+
+document.getElementById('pClose').onclick = () => panel.classList.remove('show');
+aiClose.onclick = () => { aiBox.style.display = 'none'; };
+cardsHide.onclick = () => { cardsBox.innerHTML = ''; cardsHide.style.display = 'none'; };
+collapseAll.onclick = hideAllOverlays;
+addEventListener('keydown', e => { if (e.key === 'Escape') hideAllOverlays(); });
+
+function doLocalSearch(q){
   const hits = [];
   LANDMARKS.forEach(d => {
     if (d.name.includes(q) || d.keywords.includes(q) || d.intro.includes(q))
@@ -308,6 +333,31 @@ function doSearch(){
       focusLandmark(h.d.id); openPanel(h.d.id, h.tab); };
     cardsBox.appendChild(c);
   });
+}
+
+async function askAi(q){
+  aiBox.style.display = 'block';
+  aiBody.textContent = '🤔 小导游思考中…';
+  try {
+    const r = await fetch('/api/ask', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ question: q })
+    });
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    aiBody.textContent = data.answer || '（暂无回答）';
+  } catch {
+    aiBody.textContent = '演示模式：AI 服务未连通，本地已为你匹配下方相关地点。';
+  }
+}
+
+function doSearch(){
+  const q = document.getElementById('searchInput').value.trim();
+  cardsBox.innerHTML = '';
+  if (!q) { aiBox.style.display = 'none'; cardsHide.style.display = 'none'; return; }
+  doLocalSearch(q);
+  cardsHide.style.display = 'block';
+  askAi(q);
 }
 document.getElementById('searchBtn').onclick = doSearch;
 document.getElementById('searchInput').addEventListener('keydown',
