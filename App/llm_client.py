@@ -7,18 +7,33 @@ import pypdf
 import docx
 from skills import get_weather_text_for_llm
 
-# 🌟 全局停止标志位，默认 False
+# 🌟 全局停止标志位
 IS_STOPPED = False
 
-# 把项目根目录加入导入路径，以便使用 src/ 下的检索模块
+# 把项目根目录加入导入路径
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.append(_PROJECT_ROOT)
 
-# 尝试导入知识库检索模块；路径不对时被保护，不影响纯对话和文档解析
+# 新增：意图分类提示词（保留队友的框架）
+INTENT_PROMPT = """判断用户消息属于哪一类，并提取用户特征，只输出 JSON，不要 markdown 代码块，不要解释。
+类别："place_search", "service_guide", "route_plan", "campus_info", "out_of_scope", "chitchat"
+用户特征 (persona)："female_friendly", "budget_traveler", "introvert", "couple", "general"
+输出格式（严格输出 JSON）：
+{"intent": "类别", "need_retrieval": true, "persona": "用户特征", "reason": "一句话"}
+用户消息：{query}"""
+
+# 新增：条件抽取提示词（保留队友的框架）
+EXTRACT_PROMPT = """从用户问题中抽取用于检索的结构化条件，只输出 JSON，不要解释。
+字段（没有提到的填 null）："area"（西安行政区）,"category"（类别）,"price_level"（"free"/"student_discount"等）,"indoor"（true/false）,"near_school"（高校名）,"suitable_for"（"photography"/"quiet"/"date"/"budget"）
+输出格式（严格输出 JSON）：
+{"area": null, "category": null, "price_level": null, "indoor": null, "near_school": null, "suitable_for": null}
+用户问题：{query}"""
+
+# 尝试导入知识库检索模块
 try:
-    from src.vector_retriever import search_faq_vector   # 向量检索
-    from src.retriever import search_knowledge           # 关键词分词兜底
+    from src.vector_retriever import search_faq_vector   
+    from src.retriever import search_knowledge           
     RAG_ENABLED = True
 except ImportError as e:
     print(f"⚠️ 警告: 未找到 RAG 检索模块，仅使用纯文本和文档解析功能。原因: {e}")
@@ -71,11 +86,20 @@ def _retrieve_faq_text(query, top_k=3):
     for i, doc in enumerate(docs, 1):
         q = doc.get("question") or doc.get("问题") or ""
         a = doc.get("answer") or doc.get("答案（基于真实帖子的总结）") or ""
-        blocks.append(f"【资料 {i}】问题：{q}\n参考回答：{a}")
+        
+        # 👇 提取图片（兼容你的字段名）
+        img = doc.get("image_url") or doc.get("配图链接") or "无"
+        
+        # 👇 必须把配图链接显式拼进去，大模型才能看到并输出
+        blocks.append(f"【资料 {i}】\n问题：{q}\n参考回答：{a}\n配图链接：{img}")
     return "\n\n".join(blocks)
 
 
 def generate_reply(message, history, model_choice, api_key):
+    # 🌟 修复中断Bug：每次生成前，强行重置电闸
+    global IS_STOPPED
+    IS_STOPPED = False
+
     try:
         if not api_key:
             yield "【错误】API Key 为空！"
@@ -90,13 +114,18 @@ def generate_reply(message, history, model_choice, api_key):
 
         # 1. 解析多文件与多模态
         if isinstance(message, dict):
-            user_text = message.get("text", "")
+            user_text = message.get("text", "").strip()
             files = message.get("files", [])
+
+            # 🌟 修复空白文本Bug：拦截空白提问
+            if not user_text and not files:
+                yield "【提示】您发送的内容为空，请输入问题或上传文件。"
+                return
 
             if files:
                 processed_files = set()
                 total_doc_length = 0
-                MAX_CHARS = 10000  # 多文件总字数限制
+                MAX_CHARS = 10000 
 
                 for file_obj in files:
                     file_path = file_obj.name if hasattr(file_obj, 'name') else str(file_obj)
@@ -106,14 +135,12 @@ def generate_reply(message, history, model_choice, api_key):
 
                     ext = os.path.splitext(file_path)[1].lower()
 
-                    # 图片
                     if ext in ['.jpg', '.jpeg', '.png', '.webp']:
                         if not has_image:
                             has_image = True
                             with open(file_path, "rb") as image_file:
                                 image_base64 = base64.b64encode(image_file.read()).decode('utf-8')
 
-                    # 文档
                     elif ext in ['.pdf', '.docx', '.doc', '.txt']:
                         if total_doc_length >= MAX_CHARS:
                             continue
@@ -126,7 +153,10 @@ def generate_reply(message, history, model_choice, api_key):
                             total_doc_length += len(extracted)
                             print(f"✅ 成功读取文档: {os.path.basename(file_path)}")
         else:
-            user_text = message
+            user_text = str(message).strip()
+            if not user_text:
+                yield "【提示】您发送的内容为空，请输入问题。"
+                return
 
         # 2. 多模态强制切换模型
         actual_model = model_choice
@@ -134,7 +164,7 @@ def generate_reply(message, history, model_choice, api_key):
             actual_model = "qwen3-vl-plus"
             print(f"⚠️ 检测到图片，强制切换为 {actual_model}")
 
-        # 3. 查知识库（RAG）：纯文本问题才检索，检索失败不影响主流程
+        # 3. 查知识库（RAG）
         rag_context = ""
         if RAG_ENABLED and user_text:
             rag_context = _retrieve_faq_text(user_text)
@@ -146,21 +176,31 @@ def generate_reply(message, history, model_choice, api_key):
         if not has_image and not doc_text and any(k in user_text for k in ["天气", "下雨", "气温"]):
             weather_info = get_weather_text_for_llm("西安市")
 
-        # 5. 构建 System Prompt
-        system_prompt = (
-            "你是一个专业的大学生旅行助手，面向大学生出行规划。"
-            "请仔细阅读用户提供的信息，给出清晰、实用、贴近真实的回答。\n\n"
-            "回答时可结合以下信息维度，根据用户的问题灵活取舍：哪些展开讲、"
-            "哪些一笔带过、按什么顺序，都由问题决定，不要套用固定模板：\n"
-            "- 天气与体感、穿衣提醒；\n"
-            "- 怎么到达、市内交通与出行方式；\n"
-            "- 景点票价、开放时间与预约注意；\n"
-            "- 景区内推荐项目、游玩节奏与建议时长；\n"
-            "- 常见坑点与避坑提醒；\n"
-            "- 本地美食、特色小吃与拍照取景机位；\n"
-            "- 按游玩天数安排日常吃住与大致预算。\n\n"
-            "只覆盖和当前问题相关的维度，无关内容不必硬凑；回答自然连贯即可。"
-        )
+        # 5. 构建 System Prompt（完美融合：保留人设自适应 + 强制出图 + 资料校验）
+        system_prompt = """你是一个极其靠谱的「西安校园探索助手」，扮演在西安读了好几年书的学长/学姐。你的服务对象是在西安读书的大学生。
+
+        【核心技能：用户画像自适应（极其重要）】
+        在回答前，请先在后台分析用户的【性格特征、性别、预算或出行偏好】，然后自动切换对应的“导游版式”：
+        1. 女大学生/闺蜜游：语气温柔贴心。**重点排版**：强调出片率（拍照打卡点）、安全度、卫生间位置。
+        2. 特种兵/极限穷游党：语气干脆利落。**重点排版**：强调极速打卡路线、免费景点、公交省钱。
+        3. 社恐/i人/文艺青年：语气安静治愈。**重点排版**：避开人挤人的网红点，推荐小众博物馆、安静的书店。
+        4. 情侣游/约会：语气浪漫。**重点排版**：推荐夜景极佳的地方、适合散步的路线。
+        5. 普通/未明确特征：使用接地气、幽默的学长口吻。
+
+        【导游口吻与统一规范】
+        - 语气接地气，像学长学姐给建议一样，不堆砌官方套话。
+        - 统一回答结构：1. 一句话结论 -> 2. 推荐理由 -> 3. 实用信息（位置/时间/价格） -> 4. 温馨提示。
+        - 默认推荐免费、学生票、平价的地方；优先推荐地铁公交。
+
+        【严格核对资料】
+        - 你只能依据下方拼接的【知识库参考资料】回答，绝对不要自己瞎编。
+        - **如果资料里的地点与用户问的不符（例如：用户问“高铁站”，但资料里查出的是“机场”），请直接忽略该资料，并诚实告诉用户没查到。**
+
+        【强制显示图片（极其重要）】
+        - 如果【知识库参考资料】中提供了 `配图链接`（且不为“无”），你**必须**在回答的最后展示该图片。
+        - **严格使用 HTML 格式输出**，绝对不能使用 Markdown 格式。代码必须带有 referrerpolicy 属性以防防盗链拦截：
+          `<img src='这里填参考素材里的配图链接' referrerpolicy='no-referrer' width='300' />`
+        """
 
         if rag_context:
             system_prompt += f"\n\n【知识库参考素材】：{rag_context}\n请优先依据以上真实素材回答；素材里没有的信息不要编造，也不要照搬原文。"
@@ -202,10 +242,10 @@ def generate_reply(message, history, model_choice, api_key):
                 stream=True, incremental_output=True
             )
 
-        # 8. 流式解析
+        # 8. 流式解析（加上防中断判断）
         partial_response = ""
         for response in responses:
-            # 🌟 每次要处理数据前，先检查全局电闸
+            # 🌟 处理中断生成 Bug
             if IS_STOPPED:
                 print("🛑 收到停止指令，已终止 API 数据流输出！")
                 break
