@@ -11,3 +11,4 @@ chroma_db/
 *.log
 .vscode/
 *.zip
+_archive/

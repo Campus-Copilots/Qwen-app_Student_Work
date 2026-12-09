@@ -11,7 +11,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROMA_DIR = os.path.join(BASE_DIR, "chroma_db")
 
 EMBEDDING_MODEL = "text-embedding-v4"
-COLLECTION_NAME = "campus_explore"
+COLLECTION_NAME = "faq_collection"
 
 def search_faq_vector(user_query, top_k=3):
     """
