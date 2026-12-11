@@ -252,62 +252,42 @@ with gr.Blocks(title="Campus Copilot") as demo:
         if all_files:
             display_msg += f"\n📎 [共上传了 {len(all_files)} 个附件]"
 
-        # 强制清洗历史
-        clean_history = []
-        for msg in chat_history:
-            role, content = "", ""
+        chat_history.append({"role": "user", "content": display_msg})
+        chat_history.append({"role": "assistant", "content": ""})
+
+        # 🌟 注意：这里只更新 chatbot，绝不更新 msg_box，所以打字不会锁死
+        yield chat_history, None, False
+
+        history_for_llm = []
+        for msg in chat_history[:-2]:
             if isinstance(msg, dict):
-                role, content = msg.get("role", ""), msg.get("content", "")
-            elif hasattr(msg, "role") and hasattr(msg, "content"):
-                role, content = msg.role, msg.content
-            elif isinstance(msg, (list, tuple)) and len(msg) == 2:
-                clean_history.append({"role": "user", "content": str(msg[0])})
-                clean_history.append({"role": "assistant", "content": str(msg[1] or "")})
-                continue
-
-            if role and content is not None:
-                if isinstance(content, list):
-                    text_content = ""
-                    for item in content:
-                        if isinstance(item, dict) and "text" in item:
-                            text_content += item["text"]
-                        elif isinstance(item, str):
-                            text_content += item
-                    content = text_content
-                clean_history.append({"role": role, "content": str(content)})
-
-        clean_history.append({"role": "user", "content": display_msg})
-        clean_history.append({"role": "assistant", "content": ""})
-
-        yield clean_history, None, False
-
-        history_for_llm = [(msg["role"], msg["content"]) for msg in clean_history[:-2]]
+                history_for_llm.append((msg.get("role", ""), msg.get("content", "")))
 
         bot_response = ""
         try:
-            file_paths = [f.name if hasattr(f, 'name') else str(f) for f in all_files]
+            file_paths = []
+            for f in all_files:
+                file_paths.append(f.name if hasattr(f, 'name') else str(f))
 
             for chunk in chat_interface(user_text, history_for_llm, model_choice, file_paths):
-                # 🌟 检查停止标志
                 if STOP_GENERATION_FLAG or llm_client.IS_STOPPED or stop_state.value:
                     print("🛑 检测到停止指令，已中断前端渲染！")
                     break
                 if chunk is None: continue
                 bot_response = chunk
+                if len(chat_history) > 0:
+                    chat_history[-1]["content"] = str(bot_response)
+                yield chat_history, None, False
 
-                # 🌟 更新最后一条消息
-                if len(clean_history) > 0:
-                    clean_history[-1]["content"] = str(bot_response)
-                yield clean_history, None, False
-
-            if len(clean_history) > 0:
-                clean_history[-1]["content"] = str(bot_response)
-            yield clean_history, None, False
+            if len(chat_history) > 0:
+                chat_history[-1]["content"] = str(bot_response)
+            yield chat_history, None, False
 
         except Exception as e:
-            if len(clean_history) > 0:
-                clean_history[-1]["content"] = f"【前端报错】: {str(e)}"
-            yield clean_history, None, False
+            if len(chat_history) > 0:
+                chat_history[-1]["content"] = f"【前端报错】: {str(e)}"
+            yield chat_history, None, False
+
     def clear_input():
         return ""
 
