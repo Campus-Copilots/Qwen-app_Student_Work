@@ -1,3 +1,6 @@
+import re
+from datetime import datetime
+
 import requests
 
 # 1. 基础获取天气函数（接收地区代码）
@@ -61,3 +64,42 @@ def get_weather_text_for_llm(city_name="西安市", city_code="101110101"):
     if current_temp is None:
         return ""
     return f"当前{city_name}的天气是：{weather_type}，气温 {current_temp}°C，最高温 {high}，最低温 {low}。"
+
+# ==============================================================================
+# 4. 给 3D 导览页用的结构化天气（/api/weather 用）
+# ==============================================================================
+def get_weather_full(city_name="西安市", city_code="101110101"):
+    """返回一份可直接 JSON 化的天气实况；失败时返回 {"ok": False, ...}
+
+    数据源与侧边栏的 get_weather_data 一致，保证两处显示的是同一份天气。
+    """
+    try:
+        url = f"http://t.weather.itboy.net/api/weather/city/{city_code}"
+        res = requests.get(url, timeout=6)
+        data = res.json()
+        today = data["data"]["forecast"][0]
+
+        def _num(text):
+            m = re.search(r"-?\d+(?:\.\d+)?", str(text or ""))
+            return float(m.group()) if m else None
+
+        return {
+            "ok": True,
+            "city": data.get("cityInfo", {}).get("city") or city_name,
+            "temp": _num(data["data"].get("wendu")),
+            "type": today.get("type"),
+            "high": _num(today.get("high")),
+            "low": _num(today.get("low")),
+            "humidity": _num(data["data"].get("shidu")),
+            "quality": data["data"].get("quality"),
+            "aqi": _num(today.get("aqi")),
+            "windDir": today.get("fx"),
+            "windLevel": _num((today.get("fl") or "").replace("级", "")),
+            "sunrise": today.get("sunrise"),
+            "sunset": today.get("sunset"),
+            "notice": today.get("notice"),
+            "updated": datetime.now().isoformat(timespec="seconds"),
+        }
+    except Exception as e:
+        print("天气接口报错:", e)
+        return {"ok": False, "error": str(e)}

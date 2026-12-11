@@ -7,13 +7,14 @@ import gradio as gr
 import os
 import sys
 import json
+import time
 from dotenv import load_dotenv
 import threading
 import http.server
 import socketserver
 from functools import partial
 
-from skills import get_weather_data
+from skills import get_weather_data, get_weather_full
 import llm_client
 from llm_client import generate_reply
 
@@ -94,6 +95,22 @@ class GuideHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # ---- 天气实况：供 3D 导览页调用（和侧边栏同一份数据）----
+    _weather_cache = {"at": 0.0, "data": None}
+
+    def do_GET(self):
+        if self.path.split("?")[0].rstrip("/") == "/api/weather":
+            try:
+                now = time.time()
+                if GuideHandler._weather_cache["data"] is None or now - GuideHandler._weather_cache["at"] > 600:
+                    GuideHandler._weather_cache["data"] = get_weather_full()
+                    GuideHandler._weather_cache["at"] = now
+                self._send_json(200, GuideHandler._weather_cache["data"])
+            except Exception as e:
+                self._send_json(200, {"ok": False, "error": str(e)})
+        else:
+            super().do_GET()
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -154,7 +171,8 @@ with gr.Blocks(title="Campus Copilot") as demo:
 
         # 4. 3D 地图跳转
         with gr.Accordion("🗺️ 西安 3D 导览", open=False):
-            gr.HTML('<a href="http://127.0.0.1:8080" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; width: 100%; box-sizing: border-box;">打开 3D 地图</a>')
+            # 改成这样：
+            gr.HTML('<a href="http://127.0.0.1:8999" target="_blank" ...>打开 3D 地图</a>')
 
         # 5. 待办清单
         with gr.Accordion("📝 我的行程待办", open=False):
@@ -252,22 +270,50 @@ with gr.Blocks(title="Campus Copilot") as demo:
         if all_files:
             display_msg += f"\n📎 [共上传了 {len(all_files)} 个附件]"
 
-        chat_history.append({"role": "user", "content": display_msg})
-        chat_history.append({"role": "assistant", "content": ""})
-
-        # 🌟 注意：这里只更新 chatbot，绝不更新 msg_box，所以打字不会锁死
-        yield chat_history, None, False
-
-        history_for_llm = []
-        for msg in chat_history[:-2]:
+        # 1. 强制清洗 chat_history，把所有的列表和对象全转成标准字典
+        clean_history = []
+        for msg in chat_history:
+            role, content = "", ""
             if isinstance(msg, dict):
-                history_for_llm.append((msg.get("role", ""), msg.get("content", "")))
+                role = msg.get("role", "")
+                content = msg.get("content", "")
+            elif hasattr(msg, "role") and hasattr(msg, "content"):
+                role = msg.role
+                content = msg.content
+            elif isinstance(msg, (list, tuple)) and len(msg) == 2:
+                # 如果是老版列表格式 [用户, 机器人]
+                clean_history.append({"role": "user", "content": str(msg[0])})
+                clean_history.append({"role": "assistant", "content": str(msg[1] or "")})
+                continue
+
+            # 如果 content 提取出来是个列表（比如 [{'text': 'xx'}]），强行提纯
+            if role and isinstance(content, list):
+                text_content = ""
+                for item in content:
+                    if isinstance(item, dict) and "text" in item:
+                        text_content += item["text"]
+                    elif isinstance(item, str):
+                        text_content += item
+                content = text_content
+
+            if role and content is not None:
+                clean_history.append({"role": role, "content": str(content)})
+
+        # 2. 把当前用户的新消息加进清洗好的纯净列表
+        clean_history.append({"role": "user", "content": display_msg})
+        clean_history.append({"role": "assistant", "content": ""})
+
+        # 3. 先把纯净的列表 yield 给前端渲染
+        yield clean_history, None, False
+
+        # 4. 提取给大模型的历史记录（这里绝对安全，不可能报错）
+        history_for_llm = []
+        for msg in clean_history[:-2]:
+            history_for_llm.append((msg["role"], msg["content"]))
 
         bot_response = ""
         try:
-            file_paths = []
-            for f in all_files:
-                file_paths.append(f.name if hasattr(f, 'name') else str(f))
+            file_paths = [f.name if hasattr(f, 'name') else str(f) for f in all_files]
 
             for chunk in chat_interface(user_text, history_for_llm, model_choice, file_paths):
                 if STOP_GENERATION_FLAG or llm_client.IS_STOPPED or stop_state.value:
@@ -275,18 +321,20 @@ with gr.Blocks(title="Campus Copilot") as demo:
                     break
                 if chunk is None: continue
                 bot_response = chunk
-                if len(chat_history) > 0:
-                    chat_history[-1]["content"] = str(bot_response)
-                yield chat_history, None, False
 
-            if len(chat_history) > 0:
-                chat_history[-1]["content"] = str(bot_response)
-            yield chat_history, None, False
+                # 5. 每次更新，只更新 clean_history 最后一条
+                if len(clean_history) > 0:
+                    clean_history[-1]["content"] = str(bot_response)
+                yield clean_history, None, False
+
+            if len(clean_history) > 0:
+                clean_history[-1]["content"] = str(bot_response)
+            yield clean_history, None, False
 
         except Exception as e:
-            if len(chat_history) > 0:
-                chat_history[-1]["content"] = f"【前端报错】: {str(e)}"
-            yield chat_history, None, False
+            if len(clean_history) > 0:
+                clean_history[-1]["content"] = f"【前端报错】: {str(e)}"
+            yield clean_history, None, False
 
     def clear_input():
         return ""
@@ -327,10 +375,12 @@ if __name__ == "__main__":
 
     if os.path.exists(static_dir):
         def start_static_server():
-            Handler = partial(GuideHandler, directory=static_dir)
+            # 👇 把这行加上（如果原来有，检查是不是没对齐或者缩进错了）
+            Handler = partial(GuideHandler, directory=static_dir) 
+            
             socketserver.ThreadingTCPServer.allow_reuse_address = True
-            port = 8080
-            while port <= 8090:
+            port = 8999  # 👈 你改的端口
+            while port <= 9010:
                 try:
                     httpd = socketserver.ThreadingTCPServer(("", port), Handler)
                     print(f"✅ 3D 导览独立服务已启动: http://127.0.0.1:{port}")
