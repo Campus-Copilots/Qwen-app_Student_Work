@@ -26,7 +26,7 @@ if _PROJECT_ROOT not in sys.path:
 
 # 天气模块单独加载，避免天气模块异常影响整个问答系统
 try:
-    from skills import get_weather_text_for_llm
+    from skills_weather import get_weather_text_for_llm
 except Exception as e:
     get_weather_text_for_llm = None
     print(f"[Weather] 天气模块加载失败：{e}")

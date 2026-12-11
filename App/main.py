@@ -1,7 +1,6 @@
 # ==============================================================================
-# 🎓 大学生 AI 私人助手 - 终极融合版 main.py
+# 🎓 大学生 AI 私人助手 - 模块化架构版 main.py
 # ==============================================================================
-
 import gradio as gr
 import os
 import sys
@@ -29,25 +28,28 @@ os.chdir(PROJECT_ROOT)
 load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 MY_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 
-# 🌟 配置本地聊天记录保存路径
 CHAT_HISTORY_DIR = os.path.join(APP_DIR, "Chat_History")
 os.makedirs(CHAT_HISTORY_DIR, exist_ok=True)
 
 # ==============================================================================
-# 1. 导入项目模块
+# 1. 导入项目模块 (🌟 独立技能库)
 # ==============================================================================
 try:
-    from skills import get_weather_data, get_weather_full
+    from skills_weather import get_weather_data, get_weather_full
 except Exception as e:
     print(f"⚠️ 天气模块导入失败：{e}")
+    def get_weather_data(city_code): return None, None, None, None
+    def get_weather_full(): return {"ok": False, "error": "天气模块不可用"}
 
+try:
+    from skills_to_do_list import add_todo_item, complete_todo_item
+except Exception as e:
+    print(f"⚠️ 待办模块导入失败：{e}")
 
-    def get_weather_data(city_code):
-        return None, None, None, None
-
-
-    def get_weather_full():
-        return {"ok": False, "error": "天气模块不可用"}
+try:
+    from skills_account_book import add_expense_item, clear_expense_ledger, export_ledger_to_csv
+except Exception as e:
+    print(f"⚠️ 账本模块导入失败：{e}")
 
 try:
     import llm_client
@@ -56,14 +58,11 @@ except Exception as e:
     print(f"❌ LLM 模块导入失败：{e}")
     raise
 
-# ==============================================================================
-# 2. 全局停止标志
-# ==============================================================================
 STOP_GENERATION_FLAG = False
 
 
 # ==============================================================================
-# 3. 天气侧边栏
+# 2. 天气侧边栏
 # ==============================================================================
 def render_sidebar_weather(city_name="西安市", city_code="101110101"):
     try:
@@ -72,14 +71,7 @@ def render_sidebar_weather(city_name="西安市", city_code="101110101"):
             return """<div style="text-align:center;padding:15px;">🌤️ 天气信息暂时不可用</div>"""
         temp_clean = str(current_temp).replace("°C", "").replace("℃", "")
         weather_type = str(weather_type)
-        if "晴" in weather_type:
-            icon = "☀️"
-        elif "雨" in weather_type:
-            icon = "🌧️"
-        elif "雪" in weather_type:
-            icon = "❄️"
-        else:
-            icon = "☁️"
+        icon = "☀️" if "晴" in weather_type else "🌧️" if "雨" in weather_type else "☁️"
         return f"""
         <div style="text-align:center; padding:15px; background:var(--block-background-fill); border:1px solid var(--border-color-primary); border-radius:12px; box-shadow:0 2px 6px rgba(0,0,0,0.05);">
             <div style="font-size:2.5rem;margin-bottom:5px;">{icon}</div>
@@ -92,7 +84,7 @@ def render_sidebar_weather(city_name="西安市", city_code="101110101"):
 
 
 # ==============================================================================
-# 4. 前后端聊天中转
+# 3. 前后端聊天中转
 # ==============================================================================
 def chat_interface(message, history, model_choice, uploaded_files):
     msg_dict = {"text": message, "files": []}
@@ -104,7 +96,7 @@ def chat_interface(message, history, model_choice, uploaded_files):
 
 
 # ==============================================================================
-# 5. 3D 地图 AI 问答接口
+# 4. 3D 地图 AI 问答接口
 # ==============================================================================
 def ask_llm_text(question, landmark=None):
     question = (question or "").strip()
@@ -126,28 +118,28 @@ def ask_llm_text(question, landmark=None):
 
 
 # ==============================================================================
-# 6. 3D 地图静态服务
+# 5. 3D 地图静态服务
 # ==============================================================================
 class GuideHandler(http.server.SimpleHTTPRequestHandler):
     _weather_cache = {"at": 0.0, "data": None}
 
     def _send_json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
+        self.send_response(code);
+        self.send_header("Content-Type", "application/json; charset=utf-8");
+        self.send_header("Content-Length", str(len(body)));
+        self.send_header("Access-Control-Allow-Origin", "*");
+        self.end_headers();
         self.wfile.write(body)
 
     def do_GET(self):
         request_path = self.path.split("?")[0].rstrip("/")
         if request_path == "/api/weather":
             try:
-                now = time.time()
+                now = time.time();
                 cache = GuideHandler._weather_cache
                 if cache["data"] is None or now - cache["at"] > 600:
-                    cache["data"] = get_weather_full()
+                    cache["data"] = get_weather_full();
                     cache["at"] = now
                 self._send_json(200, cache["data"])
             except Exception as e:
@@ -156,10 +148,10 @@ class GuideHandler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_response(204);
+        self.send_header("Access-Control-Allow-Origin", "*");
+        self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+        self.send_header("Access-Control-Allow-Headers", "Content-Type");
         self.end_headers()
 
     def do_POST(self):
@@ -170,9 +162,7 @@ class GuideHandler(http.server.SimpleHTTPRequestHandler):
                 raw = self.rfile.read(length) if length else b"{}"
                 data = json.loads(raw.decode("utf-8") or "{}")
                 question = (data.get("question") or "").strip()
-                if not question:
-                    self._send_json(400, {"answer": "请输入问题。"})
-                    return
+                if not question: self._send_json(400, {"answer": "请输入问题。"}); return
                 self._send_json(200, {"answer": ask_llm_text(question, data.get("landmark"))})
             except Exception as e:
                 self._send_json(500, {"answer": f"【服务异常】{e}"})
@@ -181,7 +171,7 @@ class GuideHandler(http.server.SimpleHTTPRequestHandler):
 
 
 # ==============================================================================
-# 7. 聊天响应函数
+# 6. 聊天主响应函数
 # ==============================================================================
 def respond(user_text, chat_history, model_choice, extra_uploaded_files, current_stop_state):
     global STOP_GENERATION_FLAG
@@ -218,7 +208,6 @@ def respond(user_text, chat_history, model_choice, extra_uploaded_files, current
 
     clean_history.append({"role": "user", "content": display_msg})
     clean_history.append({"role": "assistant", "content": ""})
-
     yield (clean_history, gr.update(value=None), False, "")
 
     history_for_llm = [(msg["role"], msg["content"]) for msg in clean_history[:-2]]
@@ -237,14 +226,13 @@ def respond(user_text, chat_history, model_choice, extra_uploaded_files, current
 
         clean_history[-1]["content"] = str(bot_response)
         yield (clean_history, gr.update(), False, "")
-
     except Exception as e:
         clean_history[-1]["content"] = f"【前端报错】：{str(e)}"
         yield (clean_history, gr.update(), False, "")
 
 
 # ==============================================================================
-# 8. 本地历史记录逻辑
+# 7. 本地历史记录逻辑
 # ==============================================================================
 def get_history_names():
     if not os.path.exists(CHAT_HISTORY_DIR): return []
@@ -262,7 +250,6 @@ def start_new_chat(current_history, is_really_chatting):
         first_msg = first_msg.split("\n📎")[0].strip()
         chat_name = first_msg[:15] if first_msg else f"对话_{datetime.datetime.now().strftime('%H%M%S')}"
         safe_name = re.sub(r'[\\/:*?"<>|]', '_', chat_name)
-
         filepath = os.path.join(CHAT_HISTORY_DIR, f"{safe_name}.json")
         try:
             with open(filepath, "w", encoding="utf-8") as f:
@@ -295,27 +282,79 @@ def delete_history(selected_chat):
 
 
 # ==============================================================================
-# 9. 创建 Gradio 页面
+# 8. 创建 Gradio 页面
 # ==============================================================================
+custom_css = """
+<style>
+/* 强制历史记录列表变高一点，超过就滚动 */
+.custom-scroll {
+    max-height: 240px !important;
+    overflow-y: auto !important;
+    padding-right: 8px;
+}
+
+/* 保证每个选项里面的文字不会因为宽度不够而折行 */
+.custom-scroll label {
+    white-space: nowrap !important; 
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    width: 100% !important;
+}
+
+/* 美化滚动条 */
+.custom-scroll::-webkit-scrollbar {
+    width: 5px !important; 
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(150, 150, 150, 0.4) !important;
+    border-radius: 10px !important;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(150, 150, 150, 0.8) !important;
+}
+.custom-scroll::-webkit-scrollbar-track {
+    background: transparent !important;
+}
+</style>
+"""
+
 with gr.Blocks(title="Campus Copilot") as demo:
+    # 🌟 用 gr.HTML 强制注入
+    gr.HTML(custom_css)
+
+    # ... 后面的 stop_state 等代码保持不变 ...
+
     stop_state = gr.State(False)
 
-    # ---------------- 左侧侧边栏 ----------------
-    with gr.Sidebar(label="设置", open=True):
-        is_typing = gr.State(False)
 
-        # 历史记录区域（启动时自动读取）
+    # 如果还是怕 css 不生效，可以在 Blocks 里面额外插入一段静默的 HTML 注入
+    gr.HTML(f"<style>{custom_css}</style>")
+
+    # ... 下面是你原来的代码 (with gr.Sidebar...) ...
+
+    with gr.Sidebar(label="设置", open=True, elem_classes=["custom-sidebar"]):
+        is_typing = gr.State(False)
         initial_history = get_history_names()
         new_chat_btn = gr.Button("➕ 开启新对话", variant="primary")
         gr.Markdown("---")
-
         with gr.Column(visible=(len(initial_history) > 0)) as history_container:
             gr.Markdown("### 🗂️ 历史对话")
-            history_list = gr.Radio(choices=initial_history, label=None, show_label=False, interactive=True)
+
+            # 🌟 用一个 Column 把 Radio 包起来，限制高度
+            with gr.Column(elem_classes=["custom-scroll"], scale=1):
+                history_list = gr.Radio(
+                    choices=initial_history,
+                    label=None,
+                    show_label=False,
+                    interactive=True,
+                    elem_classes=["custom-scroll"],
+                    # 🌟 核心魔法：利用 css 属性强制取消内部的 grid 布局
+                    elem_id="history-list"
+                )
+
             delete_chat_btn = gr.Button("🗑️ 删除选中对话", variant="stop", size="sm")
             gr.Markdown("---")
 
-        # 外观切换
         gr.HTML("""
         <div style="margin-bottom:15px;">
             <label style="font-size:0.9rem; font-weight:bold; color:var(--body-text-color-subdued); margin-bottom:5px; display:block;">🎨 界面外观模式</label>
@@ -332,48 +371,42 @@ with gr.Blocks(title="Campus Copilot") as demo:
         </div>
         """)
 
-        # 天气
         gr.Markdown("### 🌤️ 今日天气")
         gr.HTML(value=render_sidebar_weather())
 
-        # 模型选择
         with gr.Accordion("⚙️ 助手与大模型配置", open=False):
             model_dropdown = gr.Dropdown(choices=["qwen-flash", "qwen-plus", "qwen-vl-max"], value="qwen-flash",
                                          label="选择大模型")
 
-        # 3D 地图
         with gr.Accordion("🗺️ 西安 3D 导览", open=False):
             gr.HTML(
                 '<a href="http://127.0.0.1:8999" target="_blank" style="display:block;text-align:center;padding:12px;background:var(--button-primary-background-fill);color:var(--button-primary-text-color);text-decoration:none;border-radius:8px;font-weight:bold;">🗺️ 打开西安 3D 地图</a>')
 
-        # 待办清单
+        # 🌟 待办清单 (调用 skills_to_do_list)
         with gr.Accordion("📝 我的行程待办", open=False):
             todo_state = gr.State(["去大雁塔看喷泉", "吃正宗的羊肉泡馍", "打卡陕西历史博物馆"])
             todo_list = gr.CheckboxGroup(choices=["去大雁塔看喷泉", "吃正宗的羊肉泡馍", "打卡陕西历史博物馆"], value=[],
-                                         label="勾选即完成并自动移除", interactive=True)
+                                         label="勾选即完成", interactive=True)
             with gr.Row():
                 new_task = gr.Textbox(show_label=False, placeholder="添加新计划...", container=False, scale=4)
                 add_task_btn = gr.Button("➕ 添加", scale=1, variant="secondary")
 
 
-            def add_todo(task, current_state):
-                current_state = list(current_state or [])
-                if task and task not in current_state: current_state.append(task.strip())
-                return gr.update(choices=current_state, value=[]), "", current_state
+            def ui_add_todo(task, state):
+                new_state = add_todo_item(task, state)
+                return gr.update(choices=new_state, value=[]), "", new_state
 
 
-            def complete_todo(checked_items, current_state):
-                current_state = list(current_state or [])
-                if not checked_items: return gr.update(), current_state
-                new_state = [item for item in current_state if item not in checked_items]
+            def ui_complete_todo(checked, state):
+                new_state = complete_todo_item(checked, state)
                 return gr.update(choices=new_state, value=[]), new_state
 
 
-            new_task.submit(add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
-            add_task_btn.click(add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
-            todo_list.change(complete_todo, inputs=[todo_list, todo_state], outputs=[todo_list, todo_state])
+            new_task.submit(ui_add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
+            add_task_btn.click(ui_add_todo, inputs=[new_task, todo_state], outputs=[todo_list, new_task, todo_state])
+            todo_list.change(ui_complete_todo, inputs=[todo_list, todo_state], outputs=[todo_list, todo_state])
 
-        # 旅游账本
+        # 🌟 旅游账本 (调用 skills_account_book)
         with gr.Accordion("💰 旅游小账本", open=False):
             ledger_state = gr.State([])
             total_expense = gr.State(0.0)
@@ -385,36 +418,32 @@ with gr.Blocks(title="Campus Copilot") as demo:
             with gr.Row():
                 add_expense_btn = gr.Button("💸 记一笔", variant="secondary", size="sm")
                 clear_ledger_btn = gr.Button("🗑️ 清空", variant="stop", size="sm")
+                export_btn = gr.DownloadButton("📥 导出账单", variant="primary", size="sm")
             ledger_display = gr.Textbox(show_label=False, lines=3, interactive=False, container=False,
                                         placeholder="暂无消费记录")
 
 
-            def add_expense(amount, note, current_ledger, current_total):
-                if amount is None or amount <= 0: return current_ledger, current_total, gr.update(), gr.update(), None, ""
-                record = f"• {note.strip() if note else '其他'}: ¥{amount:.2f}"
-                current_ledger.append(record);
-                current_total += amount
-                new_total = f"<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ {current_total:.2f}</div>"
-                return current_ledger, current_total, new_total, "\n".join(current_ledger), None, ""
+            def ui_add_expense(amount, note, current_ledger, current_total):
+                new_ledger, new_total, record = add_expense_item(amount, note, current_ledger, current_total)
+                new_html = f"<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ {new_total:.2f}</div>"
+                return new_ledger, new_total, new_html, "\n".join(new_ledger), None, ""
 
 
-            add_expense_btn.click(add_expense, inputs=[expense_amt, expense_note, ledger_state, total_expense],
+            def ui_clear_ledger():
+                return [], 0.0, "<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ 0.00</div>", ""
+
+
+            add_expense_btn.click(ui_add_expense, inputs=[expense_amt, expense_note, ledger_state, total_expense],
                                   outputs=[ledger_state, total_expense, total_display, ledger_display, expense_amt,
                                            expense_note])
-
-
-            def clear_ledger(): return [], 0.0, "<div style='text-align:center; color:#e74c3c; font-size:1.2rem; font-weight:bold;'>总支出: ¥ 0.00</div>", ""
-
-
-            clear_ledger_btn.click(clear_ledger, inputs=None,
+            clear_ledger_btn.click(ui_clear_ledger, inputs=None,
                                    outputs=[ledger_state, total_expense, total_display, ledger_display])
+            export_btn.click(fn=export_ledger_to_csv, inputs=[ledger_state, total_expense], outputs=[export_btn])
 
     # ---------------- 右侧主聊天区域 ----------------
     gr.Markdown("# 🎓 大学生 AI 私人助手")
     gr.Markdown("面向大学生的西安旅游智能问答与行程助手")
-
     chatbot = gr.Chatbot(label="聊天记录", height=500, sanitize_html=False)
-    # 🌟 单行输入框，回车即可发送
     msg_box = gr.Textbox(show_label=False, placeholder="输入你的问题...（按 Enter 发送）", container=True, lines=1)
 
     with gr.Row():
@@ -453,7 +482,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
 
 
 # ==============================================================================
-# 10. 启动 3D 地图静态服务与主程序
+# 9. 启动 3D 地图静态服务与主程序
 # ==============================================================================
 def start_static_server():
     static_dir = os.path.join(APP_DIR, "xian-guide")
@@ -472,20 +501,22 @@ def start_static_server():
             break
         except OSError:
             port += 1
-    if port > 9010:
-        print("❌ 8999—9010 端口均不可用。")
 
 
 if __name__ == "__main__":
     print("=" * 60)
     print("🎓 大学生 AI 私人助手正在启动...")
     print("=" * 60)
-
     threading.Thread(target=start_static_server, daemon=True).start()
-
     favicon_file = os.path.join(APP_DIR, "Campus_Copilot.png")
     if not os.path.exists(favicon_file): favicon_file = None
-
     demo.queue(default_concurrency_limit=10)
-    demo.launch(server_name="127.0.0.1", server_port=7860, share=False, show_error=True, favicon_path=favicon_file,
-                theme=gr.themes.Soft())
+    demo.launch(
+        server_name="127.0.0.1",
+        server_port=7860,
+        share=False,
+        show_error=True,
+        favicon_path=favicon_file,
+        theme=gr.themes.Soft(),
+        css=custom_css  # 🌟 关键：把 css 移到这里
+    )
