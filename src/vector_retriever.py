@@ -9,7 +9,9 @@ from dotenv import load_dotenv
 # ==================================================
 load_dotenv()
 dashscope.api_key = os.getenv("DASHSCOPE_API_KEY")
-CHROMA_DIR = "./chroma_db"
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(CURRENT_DIR)
+CHROMA_DIR = os.path.join(ROOT_DIR, "chroma_db")
 EMBEDDING_MODEL = "text-embedding-v4"
 COLLECTION_NAME = "campus_explore"
 # 正常旅游检索需要覆盖的五类业务数据

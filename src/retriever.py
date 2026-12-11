@@ -14,7 +14,6 @@ BASE_DIR = os.path.dirname(
 
 KNOWLEDGE_PATH = os.path.join(
     BASE_DIR,
-    "App",
     "knowledge",
     "faq.json"
 )

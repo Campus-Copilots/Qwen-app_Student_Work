@@ -26,7 +26,7 @@ from dotenv import load_dotenv
 # -------------------- 路径与参数 --------------------
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-JSON_PATH = os.path.join(BASE_DIR, "App", "knowledge", "faq.json")
+JSON_PATH = os.path.join(BASE_DIR, "knowledge", "faq.json")
 CHROMA_DIR = os.path.join(BASE_DIR, "chroma_db")
 
 COLLECTION_NAME = "campus_explore"
