@@ -4,6 +4,7 @@
 <title>长安夜 · 大学生西安游览指南</title>
 <link rel="icon" type="image/png" href="Campus_Copilot.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="weather-hud.css">
 </head>
 
   <body>
@@ -56,6 +57,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import {LANDMARKS} from './data.js';
 import {buildZhonglou, buildShaanxiMuseum, buildDayanta, buildTangMall, buildMixc} from './build.js';
+import { createWeather } from './weather-scene.js';
+import { createSpotBackground } from './spot-bg.js';
 
 //  场景基础
 const canvas = document.getElementById('scene');
@@ -189,6 +192,15 @@ canvas.addEventListener('click', ev => {
   const id = pickLandmark(ev);
   if (id) { focusLandmark(id); openPanel(id, 'intro'); }
 });
+ 
+//  【新增】实时天气 + 一景一底（失败不影响原页面）
+let weather = null, spotBg = null;
+try {
+  weather = createWeather({ scene, camera, renderer, mode:'night', backdrop:'image' });
+  spotBg = createSpotBackground();
+} catch (e) {
+  console.warn('[新增模块] 初始化失败，已跳过：', e);
+}
 canvas.addEventListener('wheel', () => controls.autoRotate = false, { passive:true });
 
 //相机聚焦动画 
@@ -223,6 +235,7 @@ let curTab = 'intro';
 
 function openPanel(id, tab){
   activeId = id; curTab = tab;
+  if (spotBg) spotBg.set(id);   // 【新增】切换景点底图
   const d = LANDMARKS.find(x => x.id === id);
   pTitle.textContent = d.name;
   pSub.textContent = d.sub;
@@ -390,6 +403,7 @@ function tick(now){
   tang.group.userData.lanterns.forEach((l,i)=>{                 // 灯笼呼吸
     l.material.emissiveIntensity = 1.2 + Math.sin(now/500+i)*.35;
   });
+  if (weather) weather.update(now);   // 【新增】天气与光线
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
