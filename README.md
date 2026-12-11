@@ -47,4 +47,4 @@
 
 - 文本处理：jieba (中文分词), pypdf, python-docx
 
-## ◉详细的本地部署步骤请参阅 部署说明-Windows.md
+## ◉[📄 详细本地部署步骤请参阅：部署说明-Windows.md](部署说明-Windows.md)
