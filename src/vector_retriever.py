@@ -9,9 +9,7 @@ from dotenv import load_dotenv
 # ==================================================
 load_dotenv()
 dashscope.api_key = os.getenv("DASHSCOPE_API_KEY")
-CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-ROOT_DIR = os.path.dirname(CURRENT_DIR)
-CHROMA_DIR = os.path.join(ROOT_DIR, "chroma_db")
+CHROMA_DIR = "./chroma_db"
 EMBEDDING_MODEL = "text-embedding-v4"
 COLLECTION_NAME = "campus_explore"
 # 正常旅游检索需要覆盖的五类业务数据
@@ -39,58 +37,87 @@ def first_value(*values):
     return ""
 def parse_document(doc_text):
     """
-    从 Chroma 文档正文中提取结构化字段。
-    支持提取：
-    数据类型、问题、地点名称、别名、答案、
-    真实来源、来源、原文链接、原文摘录、核实程度。
+    按照六类数据的实际字段结构解析 Chroma 文档。
+    每个字段独立提取，避免别名与其他字段混淆。
     """
+
     if not isinstance(doc_text, str):
         return {}
-    labels = [
-        "数据类型",
-        "问题",
-        "地点名称",
-        "别名",
-        "答案",
-        "真实来源",
-        "来源",
-        "原文链接",
-        "原文摘录",
-        "核实程度",
-    ]
-    pattern = (
-        r"(?m)^("
-        + "|".join(map(re.escape, labels))
-        + r")："
-    )
-    matches = list(re.finditer(pattern, doc_text))
+
     parsed = {}
-    for index, match in enumerate(matches):
-        key = match.group(1)
-        start = match.end()
-        if index + 1 < len(matches):
-            end = matches[index + 1].start()
-        else:
-            end = len(doc_text)
-        value = doc_text[start:end].strip()
+
+    for line in doc_text.splitlines():
+        line = line.strip()
+
+        if not line or "：" not in line:
+            continue
+
+        key, value = line.split("：", 1)
+
+        key = key.strip()
+        value = value.strip()
+
         if value:
             parsed[key] = value
+
     return parsed
+
+
 def split_aliases(value):
-    """将别名字符串转换成列表。"""
+    """
+    只提取真正的别名，不将分类、地址等字段混入别名。
+    """
+
     if isinstance(value, list):
-        return [
-            str(item).strip()
-            for item in value
-            if str(item).strip()
-        ]
-    if not isinstance(value, str):
+        raw_aliases = value
+
+    elif isinstance(value, str):
+        raw_aliases = re.split(r"[；;、\n]", value)
+
+    else:
         return []
-    return [
-        item.strip()
-        for item in re.split(r"[；;、\n]", value)
-        if item.strip()
-    ]
+
+    aliases = []
+
+    # 这些内容不属于别名
+    excluded_prefixes = (
+        "一级分类：",
+        "二级分类：",
+        "所属区域：",
+        "具体地址：",
+        "地点介绍：",
+        "主要特色：",
+        "主要体验：",
+        "场景标签：",
+        "适合人群：",
+        "推荐游玩时长：",
+        "推荐时段：",
+        "消费水平：",
+        "门票信息：",
+        "预约要求：",
+        "交通便利程度：",
+        "是否适合学生党：",
+        "是否适合周末短途游：",
+        "备注：",
+        "序号：",
+    )
+
+    for item in raw_aliases:
+        item = str(item).strip()
+
+        if not item:
+            continue
+
+        if any(item.startswith(prefix) for prefix in excluded_prefixes):
+            continue
+
+        if "：" in item:
+            continue
+
+        if item not in aliases:
+            aliases.append(item)
+
+    return aliases
 # ==================================================
 # 3. 向量检索主函数
 # ==================================================
@@ -248,22 +275,30 @@ def search_faq_vector(user_query, top_k=3):
         # 提取问题或地点名称
         # ------------------------------------------
         question = first_value(
-            metadata.get("question"),
-            metadata.get("问题"),
-            metadata.get("地点名称"),
-            parsed.get("问题"),
-            parsed.get("地点名称"),
-        )
+    metadata.get("question"),
+    metadata.get("问题"),
+    metadata.get("地点名称"),
+    metadata.get("消费项目"),
+    metadata.get("消费项目名称"),
+    metadata.get("出发地点"),
+    parsed.get("问题"),
+    parsed.get("地点名称"),
+    parsed.get("消费项目"),
+    parsed.get("出发地点"),
+)
         # ------------------------------------------
         # 提取答案
         # ------------------------------------------
         answer = first_value(
-            metadata.get("answer"),
-            metadata.get("答案"),
-            parsed.get("答案"),
-            metadata.get("详细信息"),
-            metadata.get("介绍"),
-        )
+    metadata.get("answer"),
+    metadata.get("答案"),
+    parsed.get("答案"),
+    parsed.get("地点介绍"),
+    parsed.get("关联原因"),
+    parsed.get("项目描述"),
+    parsed.get("具体路线"),
+    parsed.get("交通方式"),
+)
         # ------------------------------------------
         # 提取别名
         # ------------------------------------------

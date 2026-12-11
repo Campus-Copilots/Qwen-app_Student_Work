@@ -273,7 +273,150 @@ def normalize_item(item: Any) -> Optional[Dict[str, Any]]:
         "raw_data": raw.copy(),
         "retrieval_sources": [],
     }
+# =========================================================
+# 1.5 查询意图识别与数据类型权重
+# =========================================================
 
+def detect_query_intent(query: str) -> str:
+    """
+    根据用户问题识别查询意图。
+    使用规则匹配，不额外调用大模型。
+    """
+    q = normalize_text(query)
+
+    # 具体路线查询
+    route_keywords = [
+        "怎么去", "怎么走", "如何去", "如何走",
+        "从哪里到", "到哪里", "路线", "乘车",
+        "坐几号线", "换乘", "交通时间", "多长时间到",
+        "公交路线", "地铁路线",
+    ]
+
+    # 交通方式概览
+    transport_keywords = [
+        "有哪些交通方式", "交通方式有哪些",
+        "交通工具", "怎么坐公交", "公交地铁",
+        "西安交通", "交通出行", "出行方式",
+        "公共交通", "交通便利",
+    ]
+
+    # 消费价格
+    price_keywords = [
+        "多少钱", "价格", "费用", "消费",
+        "预算", "花费", "门票", "票价",
+        "学生票", "优惠", "收费",
+    ]
+
+    # 地点关联
+    relation_keywords = [
+        "附近有什么", "周边有什么", "附近的景点",
+        "周边景点", "附近还有", "顺路",
+        "一起玩", "组合游览", "相邻景点",
+    ]
+
+    # 行程规划
+    itinerary_keywords = [
+        "怎么安排", "行程安排", "旅游路线",
+        "几天怎么玩", "两天怎么玩", "三天怎么玩",
+        "一日游", "两日游", "三日游",
+        "游玩顺序", "旅游攻略",
+    ]
+
+    # 景点推荐
+    attraction_keywords = [
+        "有哪些景点", "值得去的景点",
+        "推荐景点", "有什么好玩的",
+        "适合玩的地方", "值得游玩的地方",
+        "景点推荐", "有哪些地方可以玩",
+    ]
+
+    # 按优先级识别
+    if any(k in q for k in route_keywords):
+        return "具体路线"
+
+    if any(k in q for k in transport_keywords):
+        return "交通概览"
+
+    if any(k in q for k in price_keywords):
+        return "消费价格"
+
+    if any(k in q for k in relation_keywords):
+        return "地点关联"
+
+    if any(k in q for k in itinerary_keywords):
+        return "行程规划"
+
+    if any(k in q for k in attraction_keywords):
+        return "景点推荐"
+
+    return "综合查询"
+
+
+def get_type_weight(intent: str, record_type: str) -> float:
+    """
+    根据查询意图，为不同数据类型设置排序权重。
+    权重只用于调整 RRF 排名，不替代原始 RRF 分数。
+    """
+
+    weights = {
+        "交通概览": {
+            "旅游问答": 1.30,
+            "交通信息": 1.15,
+            "旅游地点": 0.90,
+            "地点关联": 0.85,
+            "消费信息": 0.80,
+        },
+
+        "具体路线": {
+            "交通信息": 1.35,
+            "旅游问答": 1.15,
+            "地点关联": 1.05,
+            "旅游地点": 0.90,
+            "消费信息": 0.75,
+        },
+
+        "消费价格": {
+            "消费信息": 1.35,
+            "旅游问答": 1.15,
+            "旅游地点": 1.00,
+            "交通信息": 0.85,
+            "地点关联": 0.75,
+        },
+
+        "地点关联": {
+            "地点关联": 1.40,
+            "旅游地点": 1.15,
+            "旅游问答": 1.00,
+            "交通信息": 0.90,
+            "消费信息": 0.75,
+        },
+
+        "行程规划": {
+            "旅游问答": 1.25,
+            "旅游地点": 1.20,
+            "地点关联": 1.10,
+            "交通信息": 1.00,
+            "消费信息": 0.90,
+        },
+
+        "景点推荐": {
+            "旅游地点": 1.35,
+            "旅游问答": 1.20,
+            "地点关联": 1.00,
+            "交通信息": 0.80,
+            "消费信息": 0.75,
+        },
+
+        "综合查询": {
+            "旅游问答": 1.10,
+            "旅游地点": 1.05,
+            "地点关联": 1.00,
+            "交通信息": 1.00,
+            "消费信息": 1.00,
+        },
+    }
+
+    return weights.get(intent, {}).get(record_type, 0.90)
 
 # =========================================================
 # 3. 去重：ID 优先，标题作为跨检索器兜底
@@ -404,23 +547,66 @@ def hybrid_search(
     add_results(vector_results, "vector")
     add_results(keyword_results, "keyword")
 
+        # D. 查询意图识别
+    query_intent = detect_query_intent(user_query)
+
+    print(f"[Hybrid] 识别查询意图：{query_intent}")
+
+    # E. 根据查询意图进行数据类型加权
+    for item in merged.values():
+
+        record_type = item.get("record_type", "未知类型")
+
+        type_weight = get_type_weight(
+            query_intent,
+            record_type
+        )
+
+        # 保留原始 RRF 分数，新增调整后的分数
+        item["type_weight"] = type_weight
+
+        item["final_score"] = (
+            item.get("rrf_score", 0.0) * type_weight
+        )
+
+    # F. 根据调整后的分数排序
+        # D. 查询意图识别
+    query_intent = detect_query_intent(user_query)
+
+    print(f"[Hybrid] 识别查询意图：{query_intent}")
+
+    # E. 根据查询意图进行数据类型加权
+    for item in merged.values():
+
+        record_type = item.get("record_type", "未知类型")
+
+        type_weight = get_type_weight(
+            query_intent,
+            record_type
+        )
+
+        # 保留原始 RRF 分数，新增调整后的分数
+        item["type_weight"] = type_weight
+
+        item["final_score"] = (
+            item.get("rrf_score", 0.0) * type_weight
+        )
+
+    # F. 根据调整后的分数排序
     final_results = sorted(
         merged.values(),
-        key=lambda x: x.get("rrf_score", 0.0),
+        key=lambda x: x.get("final_score", 0.0),
         reverse=True,
     )[:top_k]
-
     print(f"[Hybrid] 合并去重后：{len(merged)} 条")
     print(f"[Hybrid] 最终返回：{len(final_results)} 条")
 
     for index, item in enumerate(final_results, 1):
         print(
-            f"[Hybrid] Top{index}：{item.get('question', '')} | "
-            f"类型：{item.get('record_type', '未知类型')} | "
-            f"ID：{item.get('record_id', '') or '无'} | "
-            f"来源：{item.get('retrieval_sources', [])} | "
-            f"RRF：{item.get('rrf_score', 0):.5f}"
-        )
+    f"[Hybrid] RRF：{item.get('rrf_score', 0):.5f} | "
+    f"类型权重：{item.get('type_weight', 1.0):.2f} | "
+    f"最终得分：{item.get('final_score', 0):.5f}"
+)
 
     print("========== 混合检索结束 ==========\n")
     return final_results
@@ -432,12 +618,13 @@ def hybrid_search(
 
 if __name__ == "__main__":
     test_questions = [
-        "西安两天旅游怎么安排比较省钱？",
-        "兵马俑学生票怎么买？",
-        "西安有哪些适合晚上逛的地方？",
-        "西安去兵马俑玩一趟大概要多少钱？",
-        "从钟楼到大雁塔怎么走，大概需要多久？",
-    ]
+    "西安旅游有哪些交通方式？",
+    "钟楼到兵马俑怎么走？",
+    "西安有哪些值得去的景点？",
+    "兵马俑门票多少钱？",
+    "兵马俑附近还有什么景点？",
+    "西安两天怎么玩比较合理？",
+]
 
     for question in test_questions:
         print("\n\n测试问题：", question)
