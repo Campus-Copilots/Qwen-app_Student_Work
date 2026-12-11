@@ -12,3 +12,4 @@ chroma_db/
 .vscode/
 *.zip
 _archive/
+App/Chat_History/
