@@ -10,8 +10,27 @@ from dotenv import load_dotenv
 load_dotenv()
 dashscope.api_key = os.getenv("DASHSCOPE_API_KEY")
 
-FAQ_PATH = "knowledge/faq.json"
-CHROMA_DIR = "./chroma_db"
+# 🌟 核心修复：自动定位当前脚本所在的文件夹
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# 尝试 1：假设 faq.json 和 scripts 在同一级目录下的 knowledge 文件夹里
+path_1 = os.path.join(os.path.dirname(CURRENT_DIR), "knowledge", "faq.json")
+# 尝试 2：假设 faq.json 就在 scripts 目录里面
+path_2 = os.path.join(CURRENT_DIR, "knowledge", "faq.json")
+
+if os.path.exists(path_1):
+    FAQ_PATH = path_1
+elif os.path.exists(path_2):
+    FAQ_PATH = path_2
+else:
+    # 如果都没找到，默认指向尝试1（方便排错）
+    FAQ_PATH = path_1
+
+# 数据库依然建在当前脚本同级目录
+CHROMA_DIR = os.path.join(CURRENT_DIR, "chroma_db")
+
+print(f"🔍 [调试] 脚本当前所在目录: {CURRENT_DIR}")
+print(f"🔍 [调试] 正在尝试读取的 FAQ 路径: {FAQ_PATH}")
 EMBEDDING_MODEL = "text-embedding-v4"     # v4 默认 1024 维；v3 也可用
 BATCH_SIZE = 10                            # dashscope 单次上限 10 条
 MAX_CHARS = 4000                           # 单条文本安全上限（v4 约 8192 token）
