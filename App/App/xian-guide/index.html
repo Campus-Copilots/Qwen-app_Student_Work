@@ -1,0 +1,424 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>长安夜 · 大学生西安游览指南</title>
+<link rel="icon" type="image/png" href="Campus_Copilot.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="weather-hud.css">
+</head>
+
+  <body>
+
+<canvas id="scene"></canvas>
+<div class="labels" id="labels"></div>
+
+<div class="hd">
+  <h1>长安夜 · 大学生西安游览指南</h1>
+  <p>点击建筑查看 美食 / 交通 / 简介，或直接向小导游提问</p>
+</div>
+
+<div class="search">
+  <input id="searchInput" type="text" placeholder="搜索美食、景点关键词，如：泡馍、喷泉、免费…" aria-label="搜索"/>
+  <button id="searchBtn" type="button">搜索</button>
+</div>
+<div class="top-actions">
+  <button class="reset" id="collapseAll" type="button">收起所有</button>
+  <button class="reset" id="resetBtn" type="button">重置视角</button>
+</div>
+
+<div class="panel" id="panel" role="dialog" aria-modal="false">
+  <div class="panel-hd">
+    <div><h2 id="pTitle"></h2><small id="pSub"></small></div>
+    <button class="close" id="pClose" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="panel-bd" id="pBody"></div>
+</div>
+
+<div class="ai-answer" id="aiAnswer" style="display:none">
+  <div class="ai-hd">
+    <span>🤖 AI 小导游</span>
+    <button class="close" id="aiClose" type="button" aria-label="收起 AI 回答">✕</button>
+  </div>
+  <div class="ai-bd" id="aiBody"></div>
+</div>
+
+<div class="cards" id="cards"></div>
+<button class="cards-hide" id="cardsHide" type="button" style="display:none">收起列表 ✕</button>
+<div class="hint">拖动旋转 · 滚轮缩放 · 点击建筑查看详情 · Esc 关闭面板</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+import {LANDMARKS} from './data.js';
+import {buildZhonglou, buildShaanxiMuseum, buildDayanta, buildTangMall, buildMixc} from './build.js';
+import { createWeather } from './weather-scene.js';
+import { createSpotBackground } from './spot-bg.js';
+
+//  场景基础
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1437);
+scene.fog = new THREE.Fog(0x0b1437, 90, 260);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, .1, 600);
+const HOME_POS = new THREE.Vector3(10, 70, 122);
+const HOME_TGT = new THREE.Vector3(6, 3, 26);
+camera.position.copy(HOME_POS);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(HOME_TGT);
+controls.enableDamping = true;
+controls.dampingFactor = .06;
+controls.minDistance = 18; controls.maxDistance = 200;
+controls.maxPolarAngle = Math.PI * .48;
+controls.autoRotate = true; controls.autoRotateSpeed = .5;
+
+// 灯光：环境月光 + 定向冷光
+scene.add(new THREE.AmbientLight(0x8fa3d9, .72));
+const moon = new THREE.DirectionalLight(0xdfe8ff, 1.1);
+moon.position.set(40, 80, 30);
+scene.add(moon);
+
+// 地面 
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(240, 64),
+  new THREE.MeshStandardMaterial({ color:0x101a33, roughness:1 }));
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+// 星空
+const starGeo = new THREE.BufferGeometry();
+const starCount = 420;
+const sPos = new Float32Array(starCount*3);
+let seed = 7;
+const rand = () => { seed = (seed*16807) % 2147483647; return (seed-1)/2147483646; };
+for (let i=0;i<starCount;i++){
+  const r = 180 + rand()*80, th = rand()*Math.PI*2, ph = rand()*Math.PI*.45;
+  sPos[i*3]   = r*Math.sin(ph)*Math.cos(th);
+  sPos[i*3+1] = r*Math.cos(ph)*.9 + 20;
+  sPos[i*3+2] = r*Math.sin(ph)*Math.sin(th);
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(sPos,3));
+scene.add(new THREE.Points(starGeo,
+  new THREE.PointsMaterial({ color:0xcfd8ff, size:1.1, sizeAttenuation:false, transparent:true, opacity:.8 })));
+
+// 远处城市剪影（雾中层次） 
+const silhouette = new THREE.Group();
+for (let i=0;i<28;i++){
+  const w = 8+rand()*16, h = 10+rand()*34, d = 8+rand()*16;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshStandardMaterial({ color:0x0d1630, roughness:1 }));
+  const ang = rand()*Math.PI*2, r = 150 + rand()*70;
+  m.position.set(Math.cos(ang)*r, h/2, Math.sin(ang)*r);
+  silhouette.add(m);
+}
+scene.add(silhouette);
+
+// 发光道路
+function road(a, b, color){
+  const dx = b[0]-a[0], dz = b[1]-a[1];
+  const len = Math.hypot(dx, dz);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(len, 1.4),
+    new THREE.MeshBasicMaterial({ color, transparent:true, opacity:.5 }));
+  mesh.rotation.x = -Math.PI/2;
+  mesh.rotation.z = -Math.atan2(dz, dx);
+  mesh.position.set((a[0]+b[0])/2, .06, (a[1]+b[1])/2);
+  scene.add(mesh);
+}
+road([0,0],[30,16], 0xe8b458);
+road([30,16],[42,32], 0xe8b458);
+road([42,32],[42,52], 0xd5593f);
+road([0,0],[-44,6], 0x4cc9f0);
+road([30,16],[42,52], 0x3a2a12);
+
+
+/* 组装地标 + 脉冲光环 + 标签 */
+const builders = { zhonglou:buildZhonglou, shxbm:buildShaanxiMuseum,
+  dayanta:buildDayanta, bhc:buildTangMall, mixc:buildMixc };
+const landmarkObjs = [];   // { data, group, ring, label }
+const labelsBox = document.getElementById('labels');
+
+LANDMARKS.forEach(d => {
+  const g = builders[d.id]();
+  g.position.set(d.pos[0], 0, d.pos[1]);
+  g.userData.id = d.id;
+  scene.add(g);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(8.6, 10.2, 40),
+    new THREE.MeshBasicMaterial({ color:0xe8b458, transparent:true, opacity:.35, side:THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI/2; ring.position.set(d.pos[0], .12, d.pos[1]);
+  scene.add(ring);
+  const lbl = document.createElement('div');
+  lbl.className = 'lbl';
+  lbl.innerHTML = `<b>${d.name}</b><i>点击查看</i>`;
+  labelsBox.appendChild(lbl);
+  const topY = new THREE.Box3().setFromObject(g).max.y + 5;
+  landmarkObjs.push({ data:d, group:g, ring, label:lbl, topY });
+});
+
+//交互：悬停 / 点击 
+const ray = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hovered = null, activeId = null;
+
+function pickLandmark(ev){
+  const x = (ev.clientX ?? ev.touches?.[0]?.clientX) / innerWidth * 2 - 1;
+  const y = -((ev.clientY ?? ev.touches?.[0]?.clientY) / innerHeight) * 2 + 1;
+  mouse.set(x, y);
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(landmarkObjs.map(o => o.group), true);
+  if (!hits.length) return null;
+  let p = hits[0].object;
+  while (p && !p.userData.id) p = p.parent;
+  return p ? p.userData.id : null;
+}
+canvas.addEventListener('pointermove', ev => {
+  hovered = pickLandmark(ev);
+  canvas.style.cursor = hovered ? 'pointer' : 'default';
+});
+canvas.addEventListener('click', ev => {
+  controls.autoRotate = false;
+  const id = pickLandmark(ev);
+  if (id) { focusLandmark(id); openPanel(id, 'intro'); }
+});
+ 
+//  【新增】实时天气 + 一景一底（失败不影响原页面）
+let weather = null, spotBg = null;
+try {
+  weather = createWeather({ scene, camera, renderer, mode:'night', backdrop:'image' });
+  spotBg = createSpotBackground();
+} catch (e) {
+  console.warn('[新增模块] 初始化失败，已跳过：', e);
+}
+canvas.addEventListener('wheel', () => controls.autoRotate = false, { passive:true });
+
+//相机聚焦动画 
+let tween = null;
+function focusLandmark(id){
+  const o = landmarkObjs.find(x => x.data.id === id);
+  const t = new THREE.Vector3(o.group.position.x, 5, o.group.position.z);
+  const dir = camera.position.clone().sub(controls.target).normalize().multiplyScalar(46);
+  tween = { t0:performance.now(), dur:700,
+    cam0:camera.position.clone(), cam1:t.clone().add(dir),
+    tgt0:controls.target.clone(), tgt1:t };
+}
+function stepTween(now){
+  if (!tween) return;
+  const k = Math.min((now - tween.t0)/tween.dur, 1);
+  const e = 1 - Math.pow(1-k, 3);
+  camera.position.lerpVectors(tween.cam0, tween.cam1, e);
+  controls.target.lerpVectors(tween.tgt0, tween.tgt1, e);
+  if (k >= 1) tween = null;
+}
+
+//  详情面板 
+const TABS = [
+  ['food','美食'], ['transport','交通推荐'], ['intro','地标简介'], ['ask','随意提问']
+];
+const panel = document.getElementById('panel');
+const pTitle = document.getElementById('pTitle');
+const pSub = document.getElementById('pSub');
+const pBody = document.getElementById('pBody');
+const tabsBox = document.getElementById('tabs');
+let curTab = 'intro';
+
+function openPanel(id, tab){
+  activeId = id; curTab = tab;
+  if (spotBg) spotBg.set(id);   // 【新增】切换景点底图
+  const d = LANDMARKS.find(x => x.id === id);
+  pTitle.textContent = d.name;
+  pSub.textContent = d.sub;
+  tabsBox.innerHTML = '';
+  TABS.forEach(([key, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tab' + (key===tab?' active':'');
+    b.textContent = label;
+    b.onclick = () => { curTab = key; renderTab(d);
+      tabsBox.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+      b.classList.add('active'); };
+    tabsBox.appendChild(b);
+  });
+  renderTab(d);
+  panel.classList.add('show');
+}
+function renderTab(d){
+  if (curTab === 'intro'){
+    pBody.innerHTML = `<div class="item"><span class="dot"></span><span>${d.intro}</span></div>`;
+  } else if (curTab === 'food' || curTab === 'transport'){
+    const list = curTab === 'food' ? d.food : d.transport;
+    pBody.innerHTML = list.map(x =>
+      `<div class="item"><span class="dot"></span><span>${x}</span></div>`).join('');
+  } else {
+    pBody.innerHTML = `
+      <div class="ask">
+        <textarea id="askInput" placeholder="关于「${d.name}」想问什么？如：附近有什么适合学生党的平价美食？"></textarea>
+        <button class="send" id="askBtn" type="button">向小导游提问</button>
+        <div class="answer" id="askAnswer"></div>
+        <span class="badge" id="askBadge" style="display:none">演示模式 · 接入 Qwen 后由大模型回答</span>
+      </div>`;
+    const btn = document.getElementById('askBtn');
+    const input = document.getElementById('askInput');
+    const answer = document.getElementById('askAnswer');
+    const badge = document.getElementById('askBadge');
+    btn.onclick = async () => {
+      const q = input.value.trim();
+      if (!q) return;
+      btn.disabled = true; btn.textContent = '思考中…';
+      answer.style.display = 'block'; answer.textContent = '正在生成回答…';
+      badge.style.display = 'none';
+      try {
+        const r = await fetch('/api/ask', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ landmark:d.name, question:q, context:d })
+        });
+        if (!r.ok) throw new Error();
+        const data = await r.json();
+        answer.textContent = data.answer;
+      } catch {
+        badge.style.display = 'inline-block';
+        answer.textContent = demoAnswer(d, q);
+      }
+      btn.disabled = false; btn.textContent = '向小导游提问';
+    };
+  }
+}
+// 演示模式兜底回答（未接后端时用本地数据作答）
+function demoAnswer(d, q){
+  if (/吃|美食|小吃|饭|泡馍|肉夹馍|餐厅/.test(q))
+    return `「${d.name}」周边美食推荐：\n` + d.food.map((x,i)=>`${i+1}. ${x}`).join('\n')
+      + '\n\n（演示模式：接入 Qwen API 后将由大模型生成更个性化回答）';
+  if (/交通|怎么去|地铁|公交|路线|打车/.test(q))
+    return `前往「${d.name}」的交通建议：\n` + d.transport.map((x,i)=>`${i+1}. ${x}`).join('\n')
+      + '\n\n（演示模式：接入 Qwen API 后将由大模型生成更个性化回答）';
+  if (/简介|介绍|是什么|历史|门票|预约/.test(q))
+    return d.intro + '\n\n（演示模式：接入 Qwen API 后将由大模型生成更个性化回答）';
+  return `这里是「${d.name}」小导游的演示回答。\n你问的是：「${q}」。\n本地演示模式只内置了美食、交通、简介三类知识——接入 Qwen API 后，这种问题就能由大模型自由回答了！`;
+}
+// 全局搜索 → AI 回答 + 本地推荐卡片
+const cardsBox = document.getElementById('cards');
+const aiBox = document.getElementById('aiAnswer');
+const aiBody = document.getElementById('aiBody');
+const aiClose = document.getElementById('aiClose');
+const cardsHide = document.getElementById('cardsHide');
+const collapseAll = document.getElementById('collapseAll');
+
+function hideAllOverlays(){
+  panel.classList.remove('show');
+  aiBox.style.display = 'none';
+  cardsBox.innerHTML = '';
+  cardsHide.style.display = 'none';
+}
+
+document.getElementById('pClose').onclick = () => panel.classList.remove('show');
+aiClose.onclick = () => { aiBox.style.display = 'none'; };
+cardsHide.onclick = () => { cardsBox.innerHTML = ''; cardsHide.style.display = 'none'; };
+collapseAll.onclick = hideAllOverlays;
+addEventListener('keydown', e => { if (e.key === 'Escape') hideAllOverlays(); });
+
+function doLocalSearch(q){
+  const hits = [];
+  LANDMARKS.forEach(d => {
+    if (d.name.includes(q) || d.keywords.includes(q) || d.intro.includes(q))
+      hits.push({ d, tip:'地标相关内容匹配', tab:'intro' });
+    d.food.forEach(f => { if (f.includes(q)) hits.push({ d, tip:`美食：${f}`, tab:'food' }); });
+    d.transport.forEach(t => { if (t.includes(q)) hits.push({ d, tip:`交通：${t}`, tab:'transport' }); });
+  });
+  if (!hits.length){
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = `<b>没有找到「${q}」</b><p>试试"泡馍""免费""夜景""地铁"等关键词</p>`;
+    cardsBox.appendChild(c); return;
+  }
+  hits.slice(0,5).forEach(h => {
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = `<b>${h.d.name}</b><p>${h.tip}</p>`;
+    c.onclick = () => { controls.autoRotate = false;
+      focusLandmark(h.d.id); openPanel(h.d.id, h.tab); };
+    cardsBox.appendChild(c);
+  });
+}
+
+async function askAi(q){
+  aiBox.style.display = 'block';
+  aiBody.textContent = '🤔 小导游思考中…';
+  try {
+    const r = await fetch('/api/ask', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ question: q })
+    });
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    aiBody.textContent = data.answer || '（暂无回答）';
+  } catch {
+    aiBody.textContent = '演示模式：AI 服务未连通，本地已为你匹配下方相关地点。';
+  }
+}
+
+function doSearch(){
+  const q = document.getElementById('searchInput').value.trim();
+  cardsBox.innerHTML = '';
+  if (!q) { aiBox.style.display = 'none'; cardsHide.style.display = 'none'; return; }
+  doLocalSearch(q);
+  cardsHide.style.display = 'block';
+  askAi(q);
+}
+document.getElementById('searchBtn').onclick = doSearch;
+document.getElementById('searchInput').addEventListener('keydown',
+  e => { if (e.key === 'Enter') doSearch(); });
+
+//重置视角 
+document.getElementById('resetBtn').onclick = () => {
+  panel.classList.remove('show');
+  tween = { t0:performance.now(), dur:800,
+    cam0:camera.position.clone(), cam1:HOME_POS.clone(),
+    tgt0:controls.target.clone(), tgt1:HOME_TGT.clone() };
+};
+
+// 渲染循环 
+function tick(now){
+  stepTween(now);
+  landmarkObjs.forEach(o => {
+    const s = 1 + Math.sin(now/600 + o.group.position.x) * .12;   // 光环脉冲
+    o.ring.scale.set(s, s, 1);
+    const hot = (hovered === o.data.id || activeId === o.data.id && panel.classList.contains('show'));
+    o.ring.material.opacity = hot ? .8 : .35;
+    // 标签投影到屏幕
+    const v = new THREE.Vector3(o.group.position.x, o.topY, o.group.position.z);
+    v.project(camera);
+    const sx = (v.x*.5+.5)*innerWidth, sy = (-v.y*.5+.5)*innerHeight;
+    o.label.style.left = sx+'px'; o.label.style.top = sy+'px';
+    o.label.style.opacity = (v.z < 1) ? 1 : 0;
+  });
+  const tang = landmarkObjs.find(o => o.data.id === 'bhc');
+  tang.group.userData.lanterns.forEach((l,i)=>{                 // 灯笼呼吸
+    l.material.emissiveIntensity = 1.2 + Math.sin(now/500+i)*.35;
+  });
+  if (weather) weather.update(now);   // 【新增】天气与光线
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+requestAnimationFrame(tick);
+setTimeout(() => {
+  const l = document.getElementById('loading');
+  l.style.opacity = 0; setTimeout(() => l.remove(), 500);
+}, 600);
+</script>
+
+
+</body></html>
