@@ -375,7 +375,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
         gr.HTML(value=render_sidebar_weather())
 
         with gr.Accordion("⚙️ 助手与大模型配置", open=False):
-            model_dropdown = gr.Dropdown(choices=["qwen-flash", "qwen-plus", "qwen-vl-max"], value="qwen-flash",
+            model_dropdown = gr.Dropdown(choices=["qwen-flash", "qwen-plus"], value="qwen-flash",
                                          label="选择大模型")
 
         with gr.Accordion("🗺️ 西安 3D 导览", open=False):
