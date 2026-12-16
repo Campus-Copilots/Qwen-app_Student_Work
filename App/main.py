@@ -58,6 +58,14 @@ except Exception as e:
     print(f"❌ LLM 模块导入失败：{e}")
     raise
 
+# 🧭 创新点三：动态旅游决策支持面板
+try:
+    from planner_ui import build_planner_panel
+except Exception as e:
+    print(f"⚠️ 行程规划面板导入失败：{e}")
+    def build_planner_panel(*a, **k):
+        return None
+
 STOP_GENERATION_FLAG = False
 
 
@@ -381,6 +389,9 @@ with gr.Blocks(title="Campus Copilot") as demo:
         with gr.Accordion("🗺️ 西安 3D 导览", open=False):
             gr.HTML(
                 '<a href="http://127.0.0.1:8999" target="_blank" style="display:block;text-align:center;padding:12px;background:var(--button-primary-background-fill);color:var(--button-primary-text-color);text-decoration:none;border-radius:8px;font-weight:bold;">🗺️ 打开西安 3D 地图</a>')
+
+        # 🧭 创新点三：智能行程规划（画像 → 关联 → 预算 → 动态调整）
+        build_planner_panel()
 
         # 🌟 待办清单 (调用 skills_to_do_list)
         with gr.Accordion("📝 我的行程待办", open=False):

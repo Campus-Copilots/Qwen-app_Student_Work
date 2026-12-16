@@ -842,6 +842,20 @@ def generate_reply(message, history, model_choice, api_key):
                 )
 
         # -------------------------------------------------
+        # 10.4b 创新点三：行程规划引擎（画像 → 关联 → 预算）
+        # -------------------------------------------------
+        if user_text:
+            try:
+                from src.planner import try_plan_from_text
+                plan_ctx = try_plan_from_text(user_text)
+                if plan_ctx:
+                    rag_context = (rag_context or "") + \
+                        "\n\n【行程规划引擎输出（数字只能用这里的，不要改）】\n" + plan_ctx
+                    print(f"[Planner] 已注入行程方案，字符数：{len(plan_ctx)}")
+            except Exception as e:
+                print(f"[Planner] 跳过：{e}")
+
+        # -------------------------------------------------
         # 10.5 天气查询
         # -------------------------------------------------
 
