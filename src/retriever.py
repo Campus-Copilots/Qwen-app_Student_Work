@@ -1,505 +1,218 @@
+# -*- coding: utf-8 -*-
+"""
+FAQ 关键词检索（最终版）
+
+兼容接口：
+    search_knowledge(user_query, top_k=3, min_score=1)
+    load_knowledge() / value_to_text() / clean_text()
+    get_question_text() / get_searchable_text() / calculate_score()
+
+特点：
+  · 分字段加权（标题 3.0 / 别名 2.2 / 答案 0.45），避免长答案凭词多占优
+  · 完整短语命中 +6，别名整体命中 +3，关键实体词 +2
+  · 否定词（不推荐/避雷/不值得）保留参与匹配，不放进停用词
+  · 兼容旧版所有辅助函数名，外部 import 不会断
+"""
 import json
 import os
 import re
-import jieba
+from typing import Any, Dict, List, Tuple
 
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KNOWLEDGE_PATH = os.path.join(ROOT_DIR, "knowledge", "faq.json")
 
-# =========================================================
-# 1. 路径配置
-# =========================================================
+try:
+    import jieba
+except ImportError:  # 没装 jieba 时退回正则分词，不中断
+    jieba = None
 
-BASE_DIR = os.path.dirname(
-    os.path.dirname(os.path.abspath(__file__))
-)
+# 否定词不能进停用词表，否则“避雷/不推荐”会被当噪声丢掉
+STOP_WORDS = set("""
+我 的 了 啊 呀 是 在 有 怎么 如何 请问 想问 一下 今天 好 选 和 去 能 不 里 个
+什么 哪些 哪个 一个 可以 有没有 请 帮 推荐 想 要 吗 呢 吧 比较 适合
+""".split())
 
-KNOWLEDGE_PATH = os.path.join(
-    BASE_DIR,
-    "knowledge",
-    "faq.json"
-)
+QUESTION_FIELDS = ("问题", "question", "标准问题", "标题", "景点名称", "景区名称",
+                   "地点名称", "美食", "街区", "街区名称", "店铺名称", "推荐店铺", "名称")
+ALIAS_FIELDS = ("别名（用户可能的问法）", "别名", "aliases")
+ANSWER_FIELDS = ("答案（基于真实帖子的总结）", "答案", "answer", "内容", "信息摘要")
 
-
-# =========================================================
-# 2. 停用词
-# =========================================================
-
-STOP_WORDS = {
-    "我", "的", "了", "啊", "呀", "是", "在", "有",
-    "咋整", "怎么", "如何", "请问", "想问", "一下",
-    "今天", "好", "选", "和", "去", "能", "不",
-    "里", "个", "什么", "哪些", "哪个", "一个",
-    "可以", "有没有", "请", "帮", "推荐", "一下",
-    "想", "要", "吗", "呢", "吧", "比较", "适合"
-}
-
-
-# =========================================================
-# 3. 可能包含核心问题或名称的字段
-# =========================================================
-
-QUESTION_FIELDS = [
-    "问题",
-    "question",
-    "标准问题",
-    "标题",
-    "景点名称",
-    "景区名称",
-    "地点名称",
-    "美食",
-    "街区",
-    "街区名称",
-    "店铺名称",
-    "推荐店铺",
-    "名称"
-]
-
-
-# =========================================================
-# 4. 需要参与关键词检索的字段
-# =========================================================
-
+# 旧版字段清单，保留名字供外部引用
 SEARCH_FIELDS = [
-    # 问题与名称
-    "问题",
-    "question",
-    "标准问题",
-    "标题",
-    "景点名称",
-    "景区名称",
-    "地点名称",
-    "美食",
-    "街区",
-    "街区名称",
-    "店铺名称",
-    "推荐店铺",
-    "名称",
-
-    # 别名
-    "别名（用户可能的问法）",
-    "别名",
-    "aliases",
-
-    # 内容
-    "答案（基于真实帖子的总结）",
-    "答案",
-    "answer",
-    "内容",
-    "景点介绍",
-    "介绍",
-    "简介",
-    "推荐理由",
-    "类型与特点",
-
-    # 分类与位置
-    "类别",
-    "类型",
-    "分类",
-    "区域",
-    "区域/商圈",
-    "行政区",
-    "位置",
-    "地址",
-
-    # 实用信息
-    "交通",
-    "门票",
-    "价格",
-    "人均",
-    "人均消费",
-    "营业时间",
-    "适合人群",
-    "特色"
+    "问题", "question", "标准问题", "标题", "地点名称", "名称",
+    "别名（用户可能的问法）", "别名", "aliases",
+    "答案（基于真实帖子的总结）", "答案", "answer", "地点介绍", "主要内容",
+    "地点介绍", "主要特色", "主要体验", "门票信息", "预约要求", "具体地址",
+    "真实来源（平台｜帖子标题）", "真实来源",
 ]
 
-
-# =========================================================
-# 5. 加载知识库
-# =========================================================
-
-def load_knowledge(filepath=None):
-    """
-    加载 JSON 知识库。
-
-    默认读取：
-    项目根目录/App/knowledge/faq.json
-
-    兼容：
-    1. JSON 列表
-    2. 包含 data 或 records 的 JSON 字典
-    """
-
-    if filepath is None:
-        filepath = KNOWLEDGE_PATH
-
-    if not os.path.exists(filepath):
-
-        print(f"[Keyword] 找不到知识库文件：{filepath}")
-
-        return []
-
-    try:
-
-        with open(
-            filepath,
-            "r",
-            encoding="utf-8"
-        ) as f:
-
-            data = json.load(f)
-
-        if isinstance(data, list):
-
-            knowledge_base = data
-
-        elif isinstance(data, dict):
-
-            knowledge_base = (
-                data.get("data")
-                or data.get("records")
-                or data.get("items")
-                or []
-            )
-
-        else:
-
-            print("[Keyword] JSON 数据格式不正确")
-
-            return []
-
-        if not isinstance(knowledge_base, list):
-
-            print("[Keyword] 知识库内容不是列表")
-
-            return []
-
-        knowledge_base = [
-            item
-            for item in knowledge_base
-            if isinstance(item, dict)
-        ]
-
-        print(
-            f"[Keyword] 知识库加载成功："
-            f"{len(knowledge_base)} 条"
-        )
-
-        return knowledge_base
-
-    except Exception as e:
-
-        print(f"[Keyword] 知识库加载失败：{e}")
-
-        return []
+# 命中这些实体词直接加分（问法里出现概率高）
+EXACT_TERMS = ("兵马俑", "钟楼", "鼓楼", "大雁塔", "华清宫", "陕历博", "城墙",
+               "学生票", "门票", "地铁", "公交", "不值得", "不推荐", "避雷")
 
 
-# =========================================================
-# 6. 统一文本处理
-# =========================================================
-
-def value_to_text(value):
-    """把不同类型的字段转换为可检索文本"""
-
+def _text(value: Any) -> str:
     if value is None:
         return ""
-
     if isinstance(value, str):
         return value.strip()
-
     if isinstance(value, (int, float)):
         return str(value)
-
-    if isinstance(value, list):
-
-        return " ".join(
-            value_to_text(x)
-            for x in value
-            if x is not None
-        )
-
+    if isinstance(value, (list, tuple, set)):
+        return " ".join(_text(x) for x in value if x is not None)
     if isinstance(value, dict):
-
-        return " ".join(
-            value_to_text(v)
-            for v in value.values()
-            if v is not None
-        )
-
-    return str(value)
+        return " ".join(f"{k} {_text(v)}" for k, v in value.items() if v is not None)
+    return str(value).strip()
 
 
-def clean_text(text):
-    """分词并去除停用词"""
-
-    if not text:
-        return []
-
-    text = str(text).lower()
-
-    text = re.sub(
-        r"[^\w\s\u4e00-\u9fa5]",
-        " ",
-        text
-    )
-
-    words = jieba.cut(text)
-
-    return [
-        word.strip()
-        for word in words
-        if word.strip()
-        and word.strip() not in STOP_WORDS
-        and len(word.strip()) > 1
-    ]
+def _is_blank(text: str) -> bool:
+    return (not text) or text.strip().lower() in {"nan", "none", "null", "—", "-"}
 
 
-# =========================================================
-# 7. 获取记录核心名称
-# =========================================================
-
-def get_question_text(item):
-    """兼容不同类型记录的名称字段"""
-
-    for field in QUESTION_FIELDS:
-
-        value = item.get(field)
-
-        text = value_to_text(value)
-
-        if text:
+def _first(item: Dict[str, Any], keys: Tuple[str, ...]) -> str:
+    for key in keys:
+        text = _text(item.get(key))
+        if not _is_blank(text):
             return text
-
     return ""
 
 
-# =========================================================
-# 8. 获取记录全部检索文本
-# =========================================================
-
-def get_searchable_text(item):
-    """
-    提取一条记录中参与关键词检索的字段。
-
-    不再局限于问题和别名。
-    """
-
-    parts = []
-
-    for field in SEARCH_FIELDS:
-
-        value = item.get(field)
-
-        text = value_to_text(value)
-
-        if text:
-            parts.append(text)
-
-    return " ".join(parts)
+def _tokens(text: str) -> List[str]:
+    if not text:
+        return []
+    text = re.sub(r"[^\w\u4e00-\u9fff]+", " ", str(text).lower())
+    if jieba is not None:
+        words = jieba.lcut(text)
+    else:
+        words = re.findall(r"[\u4e00-\u9fff]{2,}|[a-z0-9]+", text)
+    return [w.strip() for w in words
+            if w.strip() and w.strip() not in STOP_WORDS and len(w.strip()) > 1]
 
 
-# =========================================================
-# 9. 关键词匹配评分
-# =========================================================
+def _load(filepath: str = None) -> List[Dict[str, Any]]:
+    path = filepath or KNOWLEDGE_PATH
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as exc:
+        print(f"[Keyword] 读取知识库失败：{exc}")
+        return []
+    if isinstance(data, dict):
+        for key in ("data", "records", "items"):
+            if isinstance(data.get(key), list):
+                data = data[key]
+                break
+    return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
 
-def calculate_score(user_query, item):
-    """
-    关键词评分。
 
-    评分考虑：
-    1. 分词交集
-    2. 核心名称命中
-    3. 完整短语命中
-    4. 别名命中
-    """
+# ---------- 兼容旧版函数名 ----------
+def load_knowledge(filepath: str = None) -> List[Dict[str, Any]]:
+    return _load(filepath)
 
-    if not isinstance(item, dict):
-        return 0
 
-    query = str(user_query).strip()
+def value_to_text(value: Any) -> str:
+    return _text(value)
 
-    if not query:
-        return 0
 
-    question_text = get_question_text(item)
+def clean_text(text: str) -> List[str]:
+    return _tokens(text)
 
-    searchable_text = get_searchable_text(item)
 
-    if not searchable_text:
-        return 0
+def get_question_text(item: Dict[str, Any]) -> str:
+    return _first(item, QUESTION_FIELDS)
 
-    # 用户问题分词
-    query_words = set(
-        clean_text(query)
-    )
 
-    # 知识库记录分词
-    target_words = set(
-        clean_text(searchable_text)
-    )
+def get_searchable_text(item: Dict[str, Any]) -> str:
+    return " ".join(_text(item.get(f)) for f in SEARCH_FIELDS if _text(item.get(f)))
 
-    # 基础分：关键词交集
-    score = len(
-        query_words.intersection(target_words)
-    )
 
-    # 核心名称命中加权
-    normalized_query = re.sub(
-        r"\s+",
-        "",
-        query.lower()
-    )
+def _score(query: str, item: Dict[str, Any]) -> float:
+    q_norm = re.sub(r"\s+", "", str(query).lower())
+    q_tokens = set(_tokens(query))
+    if not q_tokens:
+        return 0.0
 
-    normalized_question = re.sub(
-        r"\s+",
-        "",
-        question_text.lower()
-    )
+    question = _first(item, QUESTION_FIELDS)
+    aliases = _first(item, ALIAS_FIELDS)
+    answer = _first(item, ANSWER_FIELDS)
+    source = _first(item, ("真实来源（平台｜帖子标题）", "真实来源", "source"))
 
-    if normalized_question:
+    title_tokens = set(_tokens(question))
+    alias_tokens = set(_tokens(aliases))
+    answer_tokens = set(_tokens(answer))
 
-        if normalized_question in normalized_query:
+    score = 0.0
+    score += 3.0 * len(q_tokens & title_tokens)
+    score += 2.2 * len(q_tokens & alias_tokens)
+    score += 0.45 * len(q_tokens & answer_tokens)
 
-            score += 5
+    title_norm = re.sub(r"\s+", "", question.lower())
+    if q_norm and title_norm and (q_norm in title_norm or title_norm in q_norm):
+        score += 6.0
 
-        elif normalized_query in normalized_question:
+    for alias in re.split(r"[；;、\n]", aliases):
+        a = re.sub(r"\s+", "", alias.lower())
+        if len(a) >= 3 and (a in q_norm or q_norm in a):
+            score += 3.0
+            break
 
-            score += 3
+    for term in EXACT_TERMS:
+        if term in query and term in (question + " " + aliases + " " + answer):
+            score += 2.0
 
-    # 别名命中
-    aliases = (
-        item.get("别名（用户可能的问法）")
-        or item.get("别名")
-        or item.get("aliases")
-        or ""
-    )
-
-    aliases_text = value_to_text(aliases)
-
-    if aliases_text:
-
-        alias_words = set(
-            clean_text(aliases_text)
-        )
-
-        alias_match = len(
-            query_words.intersection(alias_words)
-        )
-
-        score += alias_match * 2
-
+    if source and any(x in query for x in ("来源", "出处")):
+        score += 0.2
     return score
 
 
-# =========================================================
-# 10. 关键词检索
-# =========================================================
+def calculate_score(user_query: str, item: Dict[str, Any]) -> float:
+    """旧版函数名，等价于 _score。"""
+    return _score(user_query, item) if isinstance(item, dict) else 0.0
 
-def search_knowledge(
-    user_query,
-    top_k=3,
-    min_score=1
-):
-    """
-    关键词检索入口。
 
-    参数：
-    user_query：用户问题
-    top_k：返回数量
-    min_score：最低匹配分数
-    """
-
-    if not user_query or not str(user_query).strip():
-
+def search_knowledge(user_query: str, top_k: int = 3, min_score: float = 1) -> List[Dict[str, Any]]:
+    if not str(user_query or "").strip():
         return []
+    try:
+        top_k = max(1, int(top_k))
+    except (TypeError, ValueError):
+        top_k = 3
 
-    knowledge_base = load_knowledge()
+    scored = []
+    for item in _load():
+        score = _score(str(user_query), item)
+        if score < min_score:
+            continue
+        question = _first(item, QUESTION_FIELDS)
+        answer = _first(item, ANSWER_FIELDS)
+        record_id = _first(item, ("序号", "record_id", "id"))
+        image_url = _first(item, ("配图链接", "图片链接", "image_url"))
+        scored.append({
+            **item,
+            "id": record_id,
+            "record_id": record_id,
+            "record_type": "旅游问答",
+            "question": question,
+            "answer": answer,
+            "aliases": _first(item, ALIAS_FIELDS),
+            "source": _first(item, ("真实来源（平台｜帖子标题）", "真实来源", "source")),
+            "original_link": _first(item, ("原文链接", "original_link")),
+            "image_url": image_url,
+            "image_alt": _first(item, ("图片说明", "image_alt")),
+            "excerpt": _first(item, ("原文摘录（佐证）", "原文摘录", "excerpt")),
+            "verify": _first(item, ("核实程度", "verify")),
+            "keyword_score": score,
+            "retrieval_sources": ["keyword"],
+            "raw_data": item.copy(),
+        })
 
-    if not knowledge_base:
+    scored.sort(key=lambda x: x["keyword_score"], reverse=True)
+    return scored[:top_k]
 
-        print("[Keyword] 知识库为空，无法检索")
-
-        return []
-
-    results = []
-
-    for item in knowledge_base:
-
-        score = calculate_score(
-            user_query,
-            item
-        )
-
-        if score >= min_score:
-
-            results.append({
-                "score": score,
-                "item": item
-            })
-
-    # 按匹配分数从高到低排序
-    results.sort(
-        key=lambda x: x["score"],
-        reverse=True
-    )
-
-    final_results = [
-        result["item"]
-        for result in results[:top_k]
-    ]
-
-    print(
-        f"[Keyword] 问题：{user_query} | "
-        f"匹配数量：{len(results)} | "
-        f"返回数量：{len(final_results)}"
-    )
-
-    return final_results
-
-
-# =========================================================
-# 11. 独立测试
-# =========================================================
 
 if __name__ == "__main__":
-
-    test_questions = [
-        "西安两天旅游怎么安排比较省钱？",
-        "兵马俑学生票怎么买？",
-        "西安有哪些适合晚上逛的地方？",
-        "西安有什么便宜又好吃的美食？",
-        "洒金桥有什么特色？",
-        "大雁塔附近有什么景点？"
-    ]
-
-    for question in test_questions:
-
-        print("\n" + "=" * 50)
-
-        print("测试问题：", question)
-
-        results = search_knowledge(
-            question,
-            top_k=5,
-            min_score=1
-        )
-
-        for index, item in enumerate(results, 1):
-
-            print(f"\nTop {index}")
-
-            print(
-                "名称：",
-                get_question_text(item)
-            )
-
-            print(
-                "类别：",
-                item.get(
-                    "类别",
-                    item.get("类型", "未分类")
-                )
-            )
-
-            print(
-                "内容：",
-                get_searchable_text(item)[:200]
-            )
+    for q in ["钟楼到兵马俑怎么走？", "西安有哪些值得去的景点？", "兵马俑门票多少钱？"]:
+        print("\n问题：", q)
+        for i, row in enumerate(search_knowledge(q, top_k=5), 1):
+            print(i, row.get("record_id"), (row.get("question") or "")[:30],
+                  "| img:", bool(row.get("image_url")))
