@@ -24,6 +24,7 @@ KNOWLEDGE_PATH = os.path.join(ROOT_DIR, "knowledge", "faq.json")
 TBD = "待核验"
 
 PACE_CAP = {"relaxed": 2, "standard": 3, "intensive": 4}
+DAILY_HOURS = {"relaxed": 6, "standard": 9, "intensive": 12}
 PACE_LABEL = {"relaxed": "轻松", "standard": "标准", "intensive": "紧凑"}
 GROUP_LABEL = {"solo": "独自", "couple": "情侣", "friends": "朋友结伴", "family": "家庭"}
 
@@ -188,6 +189,11 @@ class KnowledgeBase:
         return [r for r in self.relations
                 if r.get("地点A_ID") == lid or r.get("地点B_ID") == lid]
 
+    def transport_options(self, a: str, b: str) -> List[dict]:
+        return [t for t in self.transports
+                if (t.get("出发地点ID") == a and t.get("目的地点ID") == b)
+                or (t.get("出发地点ID") == b and t.get("目的地点ID") == a)]
+
     def transport_between(self, a: str, b: str) -> Optional[dict]:
         """A→B 或 B→A 的交通记录；优先“优先推荐”。"""
         cands = [t for t in self.transports
@@ -235,6 +241,9 @@ DEFAULT_PROFILE = {
     "must_go": [],
     "avoid": [],
     "dates": {"weekday": True, "holiday": False},
+    "transport": "公共交通",   # 公共交通 | 步行 | 打车 | 自驾 | 不限
+    "special": [],             # 带老人 / 带儿童 / 少走路
+    "frugal": False,           # 省钱模式（住宿换青旅）
 }
 
 
@@ -268,6 +277,16 @@ def normalize_profile(profile: Optional[dict] = None) -> dict:
             p[k] = _num(profile[k])
     p["must_go"] = [x for x in (p.get("must_go") or []) if x]
     p["avoid"] = [x for x in (p.get("avoid") or []) if x]
+    for k in ("transport", "special", "frugal"):
+        if k in profile and profile[k] is not None:
+            p[k] = profile[k]
+    if p.get("transport") not in ("公共交通", "步行", "打车", "自驾", "不限"):
+        p["transport"] = "公共交通"
+    if isinstance(p.get("special"), str):
+        p["special"] = [p["special"]]
+    if p["special"]:  # 带老人/儿童 会关掉高强度自然景区
+        for k in ("老人", "儿童", "少走路"):
+            pass
     return p
 
 
@@ -403,6 +422,7 @@ def _build_days(kb: KnowledgeBase, p: dict, ranked: List[Tuple[str, float]]) -> 
 
         chain = [seed]
         score_map = dict(ranked)
+        hours_used = parse_duration_hours(kb.loc_by_id[seed].get("推荐游玩时长"))
         while len(chain) < cap:
             last = chain[-1]
             nxt = None
@@ -413,8 +433,12 @@ def _build_days(kb: KnowledgeBase, p: dict, ranked: List[Tuple[str, float]]) -> 
                 nxt = neigh[0][0]
             if nxt is None:
                 break
+            h = parse_duration_hours(kb.loc_by_id[nxt].get("推荐游玩时长"))
+            if hours_used + h > DAILY_HOURS.get(p["pace"], 9):
+                break   # 单日游玩时长到顶（还有下一个候选也不排了）
             chain.append(nxt)
             remaining.remove(nxt)
+            hours_used += h
         days.append(chain)
         used.extend(chain)
     return days
@@ -456,6 +480,27 @@ def _ticket_for(loc: dict, p: dict, kb: KnowledgeBase) -> Tuple[Optional[float],
     return lo, hi, name
 
 
+def choose_transport(kb: KnowledgeBase, a: str, b: str, pref: str = "公共交通") -> Optional[dict]:
+    """按用户交通方式偏好，从 04 表的候选里挑一条。"""
+    opts = kb.transport_options(a, b)
+    if not opts:
+        return None
+    pri = {"优先推荐": 0, "可选": 1, "不推荐": 5}
+    if pref and pref != "不限":
+        want = {
+            "公共交通": ("地铁", "公交", "景区接驳", "高铁"),
+            "步行": ("步行",),
+            "打车": ("出租车", "网约车"),
+            "自驾": ("自驾",),
+        }.get(pref, ())
+        if want:
+            hit = [t for t in opts if any(w in str(t.get("交通方式", "")) for w in want)]
+            if hit:
+                opts = hit
+    opts = sorted(opts, key=lambda t: pri.get((t.get("推荐程度") or "").strip(), 3))
+    return opts[0] if opts else None
+
+
 def plan_route(profile: Optional[dict] = None, kb: Optional[KnowledgeBase] = None) -> dict:
     kb = kb or get_kb()
     p = normalize_profile(profile)
@@ -489,7 +534,7 @@ def plan_route(profile: Optional[dict] = None, kb: Optional[KnowledgeBase] = Non
             if i > 1:
                 prev = ids[i - 2]
                 rel = _relation_between(kb, prev, lid)
-                tr = kb.transport_between(prev, lid)
+                tr = choose_transport(kb, prev, lid, p.get("transport", "公共交通"))
                 minutes = parse_minutes(tr.get("预计交通时间")) if tr else None
                 fare = parse_price_range(tr.get("预计交通费用")) if tr else None
                 if tr is None:
@@ -567,7 +612,7 @@ def calc_budget(itinerary: dict, kb: Optional[KnowledgeBase] = None,
     per_person_day = (p.get("budget_total") or 99999) / people / days
     if nights <= 0:
         items.append({"name": "住宿", "low": 0, "high": 0, "basis": "一日游，不过夜"})
-    elif per_person_day < 300:
+    elif per_person_day < 300 or p.get("frugal"):
         items.append({"name": "住宿", "low": round(40 * people * nights),
                       "high": round(80 * people * nights),
                       "basis": f"青旅床位 40–80 元/床位·晚 × {people} 人 × {nights} 晚"})
@@ -595,6 +640,9 @@ def calc_budget(itinerary: dict, kb: Optional[KnowledgeBase] = None,
     total_hi = sum(i["high"] for i in items)
     result = {"min": round(total_lo), "max": round(total_hi), "items": items,
               "people": people, "days": days, "nights": nights}
+    # 每项占“上限合计”的比例，方便看出钱花在哪
+    for it in items:
+        it["share"] = (round(it["high"] / total_hi * 100) if total_hi else 0)
 
     budget = p.get("budget_total")
     if budget:
@@ -677,6 +725,7 @@ def adjust_plan(itinerary: dict, change: dict, kb: Optional[KnowledgeBase] = Non
             d["stops"] = [s for s in d["stops"] if s["id"] != rid]
             d["legs"] = [l for l in d["legs"] if l.get("from") != rid and l.get("to") != rid]
             if len(d["stops"]) != before:
+                _rebuild_legs_for_day(kb, d, p)
                 changes.append(f"第{d['day']}天 删去『{kb.loc_by_id.get(rid, {}).get('地点名称', rid)}』")
                 break
 
@@ -727,6 +776,310 @@ def parse_adjustment_text(text: str) -> dict:
     if m and "不去" not in t[:m.start()]:
         ch["add"] = m.group(1).strip()
     return ch
+
+
+
+# =========================================================
+# 5.5 多轮画像 · 槽位抽取 · ProfileState
+# =========================================================
+def extract_slots(text: str) -> dict:
+    """从一句话里抽出能确定的槽位（不依赖“规划”关键词，供多轮追问用）。"""
+    t = (text or "").strip()
+    out: Dict[str, Any] = {}
+    if not t:
+        return out
+
+    m = re.search(r"([一二两三四五六七\d]+)\s*[天日]", t)
+    if m:
+        n = _cn_to_int(m.group(1))
+        if n:
+            out["days"] = max(1, min(n, 5))
+    elif "周末" in t:
+        out["days"] = 2
+
+    m = re.search(r"预算\D{0,6}(\d+)", t) or re.search(r"(\d+)\s*(?:元|块)", t)
+    if m:
+        out["budget_total"] = float(m.group(1))
+
+    grp = {}
+    if any(k in t for k in ("情侣", "男朋友", "女朋友")):
+        grp.update(type="couple", size=2)
+    if any(k in t for k in ("一个人", "独自", "单人")):
+        grp.update(type="solo", size=1)
+    if any(k in t for k in ("亲子", "带娃", "带孩子", "一家")):
+        grp.update(type="family", with_children=True)
+    m = re.search(r"(\d+)\s*(?:个)?人", t) or re.search(r"([一二两三四五六七八\d]+)\s*(?:个|位)(?:人)?", t)
+    if m:
+        n = _cn_to_int(m.group(1))
+        if n:
+            grp["size"] = max(1, min(n, 8))
+    if any(k in t for k in ("学生证", "学生党", "大学生", "学生")):
+        grp["has_student_card"] = True
+    if grp:
+        out["group"] = grp
+
+    hits = [i for i in INTEREST_RULES if i in t]
+    if hits:
+        out["interests"] = hits
+
+    if any(k in t for k in ("地铁", "公交", "公共交通")):
+        out["transport"] = "公共交通"
+    if any(k in t for k in ("打车", "网约车", "出租车")):
+        out["transport"] = "打车"
+    if any(k in t for k in ("自驾", "开车")):
+        out["transport"] = "自驾"
+    if "步行" in t:
+        out["transport"] = "步行"
+
+    sp = []
+    if "老人" in t: sp.append("带老人")
+    if any(k in t for k in ("小孩", "儿童", "孩子")): sp.append("带儿童")
+    if any(k in t for k in ("少走路", "不想走太多", "别走太多")): sp.append("少走路")
+    if sp:
+        out["special"] = sp
+
+    m = re.search(r"(?:不想去|不去|别去|避开)([\u4e00-\u9fa5A-Za-z0-9（）()]+)", t)
+    if m:
+        out.setdefault("avoid", []).append(m.group(1).strip())
+    m = re.search(r"(?:必须去|一定要去|(?<!不)想去)([\u4e00-\u9fa5A-Za-z0-9（）()]+)", t)
+    if m and "不去" not in t[:m.start()]:
+        out.setdefault("must_go", []).append(m.group(1).strip())
+
+    if any(k in t for k in ("轻松", "不累", "不太累", "不想太累", "别太赶")):
+        out["pace"] = "relaxed"
+    if any(k in t for k in ("紧凑", "特种兵")):
+        out["pace"] = "intensive"
+    return out
+
+
+SLOT_QUESTIONS = {
+    "days": "计划玩几天？",
+    "budget_total": "总预算大概多少（一行人合计）？",
+    "interests": "更想要哪类体验？（历史 / 美食 / 自然 / 拍照 / 夜游 / 购物，可多选）",
+    "group": "几个人、和谁一起？（独自 / 情侣 / 朋友 / 家庭）",
+}
+
+
+class ProfileState:
+    """多轮画像：只增不减；记住用户已确认过的条件。"""
+
+    def __init__(self, profile: Optional[dict] = None):
+        self.data: Dict[str, Any] = dict(profile or {})
+        self.history: List[str] = []
+
+    # 每轮把新说法并进去；只覆盖用户明确说到的槽位
+    def update(self, text: str) -> dict:
+        got = extract_slots(text)
+        for k, v in got.items():
+            if k == "group":
+                self.data.setdefault("group", {}).update(v)
+            elif k in ("interests", "avoid", "must_go", "special"):
+                prev = self.data.get(k) or []
+                self.data[k] = list(dict.fromkeys(prev + list(v)))
+            else:
+                self.data[k] = v
+        self.history.append(text or "")
+        return got
+
+    def profile(self) -> dict:
+        return normalize_profile(self.data)
+
+    def missing_slots(self) -> List[str]:
+        miss = []
+        if not self.data.get("days"):
+            miss.append("days")
+        if self.data.get("budget_total") is None:
+            miss.append("budget_total")
+        if not self.data.get("interests"):
+            miss.append("interests")
+        g = self.data.get("group") or {}
+        if not g or not (g.get("size") or g.get("type")):
+            miss.append("group")
+        return miss
+
+    def next_question(self) -> str:
+        miss = self.missing_slots()
+        return SLOT_QUESTIONS.get(miss[0], "") if miss else ""
+
+    def summary(self) -> str:
+        p = self.profile()
+        g = p["group"]
+        bits = [f"{p['days']}天"]
+        if p.get("budget_total"):
+            bits.append(f"预算{p['budget_total']:g}元")
+        bits.append(f"{g.get('size', 2)}人/{GROUP_LABEL.get(g.get('type'), '')}")
+        bits.append("兴趣：" + "、".join(p.get("interests") or []))
+        if p.get("transport"):
+            bits.append("交通：" + p["transport"])
+        if p.get("special"):
+            bits.append("特殊：" + "、".join(p["special"]))
+        return " · ".join(bits)
+
+
+# =========================================================
+# 5.6 超预算时的替代方案
+# =========================================================
+def _stop_from_loc(kb: KnowledgeBase, loc: dict, p: dict, order: int = 0) -> dict:
+    lid = loc["序号"]
+    lo, hi, tname = _ticket_for(loc, p, kb)
+    ticket_txt = "免费" if (lo == hi == 0) else (
+        f"{tname} {lo:g} 元" if lo == hi else f"{tname} {lo:g}–{hi:g} 元") if lo is not None else "待核验"
+    return {
+        "order": order, "id": lid, "name": loc.get("地点名称"),
+        "cat1": loc.get("一级分类"), "cat2": loc.get("二级分类"),
+        "slot": loc.get("推荐时段"),
+        "hours": parse_duration_hours(loc.get("推荐游玩时长")),
+        "ticket": ticket_txt, "ticket_low": lo, "ticket_high": hi,
+        "need_reserve": loc.get("预约要求"), "highlight": loc.get("主要特色"),
+    }
+
+
+def _rebuild_legs_for_day(kb: KnowledgeBase, day: dict, p: dict) -> None:
+    """换了景点之后，重算当天的交通段（否则 legs 还指向旧景点）。"""
+    legs = []
+    stops = day.get("stops", [])
+    for i in range(1, len(stops)):
+        a, b = stops[i - 1]["id"], stops[i]["id"]
+        rel = _relation_between(kb, a, b)
+        tr = choose_transport(kb, a, b, p.get("transport", "公共交通"))
+        minutes = parse_minutes(tr.get("预计交通时间")) if tr else None
+        fare = parse_price_range(tr.get("预计交通费用")) if tr else None
+        leg = {
+            "from": a, "to": b,
+            "mode": tr.get("交通方式") if tr else "待核验",
+            "minutes": minutes if minutes is not None else 30,
+            "fare": fare if fare else (0.0, 6.0),
+            "record": tr.get("交通记录ID") if tr else "",
+        }
+        if rel:
+            leg["why"] = rel.get("关联原因")
+            leg["rel_type"] = rel.get("关联类型")
+        legs.append(leg)
+    day["legs"] = legs
+
+
+def trim_for_budget(itinerary: dict, kb: Optional[KnowledgeBase] = None):
+    """超预算时按代价从小到大替换：住宿→青旅、收费景点→同主题免费、再不够就减点。"""
+    kb = kb or get_kb()
+    it = _clone(itinerary)
+    p = normalize_profile(it.get("profile") or {})
+    budget = p.get("budget_total")
+    msgs: List[str] = []
+    if not budget:
+        return it, ["没有设置预算，无法判断是否超支"]
+    if it["budget"]["max"] <= budget:
+        return it, ["当前方案最高估算未超预算，无需调整"]
+
+    # 1) 住宿 → 青旅
+    if not p.get("frugal") and len(it["days"]) > 1:
+        p["frugal"] = True
+        it["profile"] = p
+        it["budget"] = calc_budget(it, kb, p)
+        msgs.append("住宿改为青旅床位（40–80 元/床位·晚）")
+
+    # 2) 收费景点 → 同主题免费点（按票价从高到低换）
+    while it["budget"]["max"] > budget:
+        used = {s["id"] for d in it["days"] for s in d["stops"]}
+        paid = [(s.get("ticket_high") or 0, d, i)
+                for d in it["days"] for i, s in enumerate(d["stops"])
+                if (s.get("ticket_high") or 0) > 0]
+        if not paid:
+            break
+        paid.sort(key=lambda x: -x[0])
+        _, day, idx = paid[0]
+        old = day["stops"][idx]
+        alt = None
+        for loc in kb.locations:
+            if loc["序号"] in used or loc.get("门票信息") != "免费":
+                continue
+            if loc.get("一级分类") != old.get("cat1"):
+                continue
+            alt = loc
+            break
+        if alt is None:
+            break
+        day["stops"][idx] = _stop_from_loc(kb, alt, p, idx + 1)
+        _rebuild_legs_for_day(kb, day, p)
+        msgs.append(f"『{old['name']}』(收费) → 『{alt['地点名称']}』(免费，同主题)")
+        it["budget"] = calc_budget(it, kb, p)
+
+    if it["budget"]["max"] > budget and it["days"]:
+        msgs.append("仍然超出，请考虑减少 1 天，或把「必去」换近一点的地点")
+    return it, msgs
+
+
+# =========================================================
+# 5.7 基于反馈的动态调整（分类级）
+# =========================================================
+CATEGORY_WORDS = {
+    "博物馆": ("cat2", "博物馆"),
+    "自然": ("cat1", "自然风光"),
+    "山": ("cat1", "自然风光"),
+    "购物": ("cat1", "商业购物"),
+    "商场": ("cat1", "商业购物"),
+}
+
+
+def apply_feedback(itinerary: dict, text: str, kb: Optional[KnowledgeBase] = None):
+    """对一句话反馈做局部调整，返回 (新行程, 调整说明列表)。"""
+    kb = kb or get_kb()
+    t = (text or "").strip()
+    if not t:
+        return itinerary, ["没有收到调整内容"]
+
+    # ① 便宜 / 超预算
+    if any(k in t for k in ("贵", "便宜", "省钱", "超预算", "超支", "预算超")):
+        return trim_for_budget(itinerary, kb)
+
+    # ② 第 X 天太赶 → 只改那一天
+    m = re.search(r"第([一二三四五\d]+)天", t)
+    if m and any(k in t for k in ("赶", "累", "轻松", "松快")):
+        day_no = _cn_to_int(m.group(1))
+        it = _clone(itinerary)
+        d = next((x for x in it["days"] if x["day"] == day_no), None)
+        if d and len(d["stops"]) > 1:
+            s = d["stops"].pop()
+            d["legs"] = [l for l in d.get("legs", []) if l.get("to") != s["id"]]
+            it["budget"] = calc_budget(it, kb, normalize_profile(it.get("profile")))
+            return it, [f"第{day_no}天 去掉『{s['name']}』，当天只剩 {len(d['stops'])} 个点"]
+
+    # ③ 不去某类（博物馆/自然/购物）
+    if any(k in t for k in ("不想去", "不去", "别去", "不要")):
+        cat = None
+        for w, (field, val) in CATEGORY_WORDS.items():
+            if w in t:
+                cat = (field, val)
+                break
+        if cat:
+            it = _clone(itinerary)
+            used = {s["id"] for d in it["days"] for s in d["stops"]}
+            changed = []
+            for d in it["days"]:
+                for i, s in enumerate(list(d["stops"])):
+                    if s.get(cat[0]) != cat[1]:
+                        continue
+                    alt = next((l for l in kb.locations
+                                if l["序号"] not in used and {"cat2": "二级分类", "cat1": "一级分类"}[cat[0]] in l
+                                and l.get({"cat2": "二级分类", "cat1": "一级分类"}[cat[0]]) != cat[1]), None)
+                    if alt:
+                        d["stops"][i] = _stop_from_loc(kb, alt, it["profile"], i + 1)
+                        used.add(alt["序号"])
+                        changed.append(f"『{s['name']}』→『{alt['地点名称']}』")
+                    else:
+                        d["stops"].pop(i)
+                        changed.append(f"删去『{s['name']}』")
+            if not changed:
+                return itinerary, [f"当前行程里没有「{t[-4:]}」类的地点，无需调整"]
+            for d in it["days"]:
+                _rebuild_legs_for_day(kb, d, it["profile"])
+            it["budget"] = calc_budget(it, kb, it["profile"])
+            return it, ["按类别替换：" + "；".join(changed)]
+
+    # ④ 其余走通用算子
+    ch = parse_adjustment_text(t)
+    if ch:
+        return adjust_plan(itinerary, ch, kb), [f"已按你的要求调整（{t}）"]
+    return itinerary, ["没识别到可执行的调整。可以试试：便宜一点 / 第2天太赶 / 不想去博物馆 / 预算500"]
 
 
 # =========================================================
