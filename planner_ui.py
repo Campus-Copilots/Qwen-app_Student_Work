@@ -10,7 +10,7 @@
         ...
         build_planner_panel()      # ← 加这一行
 
-也可以单独跑 demo：python planner_demo.py
+也可以单独跑 demo：python planner_ui.py
 """
 import re
 
@@ -18,15 +18,18 @@ import gradio as gr
 
 from src.planner import (
     plan_route, adjust_plan, format_plan_markdown, parse_adjustment_text,
+    ProfileState, apply_feedback, normalize_profile,
 )
 
 INTERESTS = ["历史", "美食", "自然", "拍照", "夜游", "购物"]
 GROUP_LABELS = ["朋友结伴", "情侣", "独自", "家庭"]
 GROUP_MAP = {"朋友结伴": "friends", "情侣": "couple", "独自": "solo", "家庭": "family"}
 PACE_MAP = {"轻松": "relaxed", "标准": "standard", "紧凑": "intensive"}
+TRANSPORT_CHOICES = ["公共交通", "步行", "打车", "自驾", "不限"]
 
 
-def _build_profile(days, pace_label, group_label, size, budget, interests, must_text):
+def _build_profile(days, pace_label, group_label, size, budget, interests, must_text,
+                   transport="公共交通", special=None):
     must = [x.strip() for x in re.split(r"[，,、;；\s]+", must_text or "") if x.strip()]
     return {
         "days": int(days),
@@ -40,13 +43,15 @@ def _build_profile(days, pace_label, group_label, size, budget, interests, must_
         "budget_total": budget if budget else None,
         "interests": interests or ["历史", "美食"],
         "must_go": must,
+        "transport": transport,
+        "special": special or [],
     }
 
 
 def build_planner_panel(open_: bool = False):
     """在 Gradio Blocks 上下文里调用，生成「智能行程规划」面板。"""
     with gr.Accordion("🧭 智能行程规划（动态决策）", open=open_):
-        gr.Markdown("填 4 项 → 生成行程 + 预算区间；下方可以继续提「调整需求」。")
+        gr.Markdown("填 4 项 → 生成行程 + 预算区间；下方可以多轮补充需求 / 提调整要求。")
 
         with gr.Row():
             days = gr.Radio([1, 2, 3], value=2, label="天数")
@@ -56,46 +61,71 @@ def build_planner_panel(open_: bool = False):
             size = gr.Slider(1, 6, value=2, step=1, label="人数")
         budget = gr.Number(value=800, label="总预算（元，可留空）")
         interests = gr.CheckboxGroup(INTERESTS, value=["历史", "美食"], label="兴趣")
+        with gr.Row():
+            transport = gr.Dropdown(TRANSPORT_CHOICES, value="公共交通", label="交通偏好")
+            special = gr.CheckboxGroup(["带老人", "带儿童", "少走路"], label="特殊需求")
         must = gr.Textbox(label="必去地点（可留空）", placeholder="例如：兵马俑")
 
         plan_btn = gr.Button("🧭 生成行程", variant="primary")
         plan_md = gr.Markdown()
-        state = gr.State(None)
+        state = gr.State({"profile": {}, "itinerary": None})
 
-        adjust_text = gr.Textbox(
-            label="调整需求",
-            placeholder="预算降到 500 ｜ 明天下雨 ｜ 太赶了 ｜ 不去回民街 ｜ 必须去兵马俑",
-        )
+        gr.Markdown("**💬 多轮补充需求**（例如：预算 800、两个学生、喜欢历史和美食）")
+        need_text = gr.Textbox(label=None, show_label=False,
+                               placeholder="一句话说需求，可以连说几轮；系统会记住已确认的条件")
+        need_btn = gr.Button("📝 记录需求")
+        need_md = gr.Markdown()
+
+        gr.Markdown("**🔄 对方案提意见**（例如：预算超了便宜一点 / 第二天太赶 / 不想去博物馆）")
+        adjust_text = gr.Textbox(label=None, show_label=False, placeholder="说一句就想改的地方")
         adjust_btn = gr.Button("🔄 调整行程")
 
-        def ui_plan(d, p, g, n, b, ints, m):
-            prof = _build_profile(d, p, g, n, b, ints, m)
+        # ---------- 回调 ----------
+        def ui_plan(d, p, g, n, b, ints, m, tr, sp, st):
+            st = st if isinstance(st, dict) else {}
+            prof = _build_profile(d, p, g, n, b, ints, m, tr, sp)
             try:
                 it = plan_route(prof)
             except Exception as exc:  # 决策层异常不能拖垮页面
-                return f"❌ 生成失败：{exc}", None
-            return format_plan_markdown(it), it
+                return f"❌ 生成失败：{exc}", {"profile": st.get("profile", {}), "itinerary": None}
+            st["itinerary"] = it
+            return format_plan_markdown(it), st
 
-        def ui_adjust(it, text):
-            if not it:
-                return "请先生成行程，再提出调整需求。", it
-            change = parse_adjustment_text(text or "")
-            if not change:
-                return "没识别到调整需求。可以试试：预算降到500 / 明天下雨 / 太赶了 / 不去回民街 / 必须去兵马俑", it
-            try:
-                it2 = adjust_plan(it, change)
-            except Exception as exc:
-                return f"❌ 调整失败：{exc}", it
-            md = format_plan_markdown(it2)
-            if it2.get("changes"):
-                md = ("### 🔄 本次调整\n" + "\n".join("- " + c for c in it2["changes"])
-                      + "\n\n" + md)
-            return md, it2
+        def ui_need(text, st):
+            st = st if isinstance(st, dict) else {}
+            ps = ProfileState(st.get("profile") or {})
+            ps.update(text or "")
+            st["profile"] = ps.data
+            miss = ps.missing_slots()
+            msg = f"**当前画像**：{ps.summary()}"
+            if miss:
+                msg += f"\n\n🤔 还想知道：{ps.next_question()}"
+            else:
+                msg += "\n\n✅ 信息齐了，点上面的「生成行程」即可（或直接把偏好填进上面的表单）。"
+            return msg, st
 
         plan_btn.click(ui_plan,
-                       inputs=[days, pace, group, size, budget, interests, must],
+                       inputs=[days, pace, group, size, budget, interests, must, transport, special, state],
                        outputs=[plan_md, state])
-        adjust_btn.click(ui_adjust, inputs=[state, adjust_text], outputs=[plan_md, state])
+        need_btn.click(ui_need, inputs=[need_text, state], outputs=[need_md, state])
+
+        # 调整需要同时更新 state 里的行程，才能连续多轮调整
+        def _adjust_both(text, st):
+            st = st if isinstance(st, dict) else {}
+            it = st.get("itinerary")
+            if not it:
+                return "请先点「生成行程」，再提调整意见。", st
+            try:
+                it2, msgs = apply_feedback(it, text or "")
+            except Exception as exc:
+                return f"❌ 调整失败：{exc}", st
+            st["itinerary"] = it2
+            md = format_plan_markdown(it2)
+            if msgs:
+                md = "### 🔄 本次调整\n" + "\n".join("- " + m for m in msgs) + "\n\n" + md
+            return md, st
+
+        adjust_btn.click(_adjust_both, inputs=[adjust_text, state], outputs=[plan_md, state])
 
 
 if __name__ == "__main__":
