@@ -1,8 +1,9 @@
 def add_todo_item(task, current_state):
     """添加待办事项"""
     current_state = list(current_state or [])
+    task = (task or "").strip()
     if task and task not in current_state:
-        current_state.append(task.strip())
+        current_state.append(task)
     return current_state
 
 def complete_todo_item(checked_items, current_state):

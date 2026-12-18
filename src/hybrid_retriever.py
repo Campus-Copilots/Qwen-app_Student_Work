@@ -277,7 +277,7 @@ def hybrid_search(user_query: str, top_k: int = 5, recall_k: int = 10) -> List[D
     except (TypeError, ValueError):
         top_k, recall_k = 5, 10
 
-    print("\\n========== 混合检索开始 ==========")
+    print("\n========== 混合检索开始 ==========")
     print(f"[Hybrid] 用户问题：{user_query}")
     try:
         vector_results = search_faq_vector(user_query, top_k=recall_k, recall_k=recall_k) or []
@@ -360,7 +360,7 @@ def hybrid_search(user_query: str, top_k: int = 5, recall_k: int = 10) -> List[D
         print(f"[Hybrid] Top{i} {item.get('record_type')} {item.get('record_id')} "
               f"RRF={item.get('rrf_score', 0):.5f} 类型权重={item.get('type_weight', 1):.2f} "
               f"条件权重={item.get('match_adjustment', 1):.2f} 最终={item.get('final_score', 0):.5f}")
-    print("========== 混合检索结束 ==========\\n")
+    print("========== 混合检索结束 ==========\n")
     return final
 
 
@@ -374,6 +374,6 @@ if __name__ == "__main__":
         "西安有哪些交通方式？",
     ]
     for q in tests:
-        print("\\n测试问题：", q)
+        print("\n测试问题：", q)
         for n, item in enumerate(hybrid_search(q, top_k=5, recall_k=10), 1):
             print(n, item.get("record_type"), item.get("record_id"), item.get("question"))

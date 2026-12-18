@@ -84,6 +84,14 @@ def build_planner_panel(open_: bool = False):
         def ui_plan(d, p, g, n, b, ints, m, tr, sp, st):
             st = st if isinstance(st, dict) else {}
             prof = _build_profile(d, p, g, n, b, ints, m, tr, sp)
+            # 🌟 合并「多轮补充需求」里用户明确说过的槽位（画像优先于表单默认值）
+            chat_prof = st.get("profile") or {}
+            if isinstance(chat_prof, dict):
+                for k, v in chat_prof.items():
+                    if k == "group" and isinstance(v, dict):
+                        prof["group"].update(v)
+                    elif v not in (None, [], {}):
+                        prof[k] = v
             try:
                 it = plan_route(prof)
             except Exception as exc:  # 决策层异常不能拖垮页面

@@ -1098,10 +1098,16 @@ def generate_reply(message, history, model_choice, api_key):
 
             if response.status_code != HTTPStatus.OK:
 
-                yield (
+                err_msg = (
                     f"【API报错】"
                     f"{response.code} - "
                     f"{response.message}"
+                )
+
+                # 🌟 保留已生成的半截回答，把错误附在后面，而不是整个覆盖掉
+                yield (
+                    partial_response + "\n\n" + err_msg
+                    if partial_response else err_msg
                 )
 
                 break

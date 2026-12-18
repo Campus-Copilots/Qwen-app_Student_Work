@@ -284,9 +284,14 @@ def normalize_profile(profile: Optional[dict] = None) -> dict:
         p["transport"] = "公共交通"
     if isinstance(p.get("special"), str):
         p["special"] = [p["special"]]
-    if p["special"]:  # 带老人/儿童 会关掉高强度自然景区
-        for k in ("老人", "儿童", "少走路"):
-            pass
+    if p["special"]:  # 带老人/儿童/少走路 → 写入 group 标记，让打分和降强度生效
+        sp_text = " ".join(str(x) for x in p["special"])
+        if "老人" in sp_text:
+            p["group"]["with_elderly"] = True
+        if "儿童" in sp_text or "小孩" in sp_text:
+            p["group"]["with_children"] = True
+        if "少走路" in sp_text:
+            p["group"]["low_mobility"] = True
     return p
 
 
@@ -353,8 +358,9 @@ def score_location(loc: dict, p: dict, kb: KnowledgeBase) -> float:
     # 只有“命中兴趣 + 高热度”才给标志性加分，避免“自然游”被城墙/大雁塔占满
     s += 3.0 if (pop >= 40 and hits) else min(2.0, pop / 10.0)
 
-    # 亲子/老人：避免长距离登山
-    if p["group"].get("with_children") or p["group"].get("with_elderly"):
+    # 亲子/老人/少走路：避免长距离登山
+    if (p["group"].get("with_children") or p["group"].get("with_elderly")
+            or p["group"].get("low_mobility")):
         if cat1 == "自然风光" and "山" in cat2:
             s -= 2.0
     return s
@@ -696,6 +702,7 @@ def adjust_plan(itinerary: dict, change: dict, kb: Optional[KnowledgeBase] = Non
                 s = d["stops"].pop()
                 d["legs"] = [l for l in d["legs"] if l.get("to") != s["id"]]
                 changes.append(f"第{d['day']}天 删去『{s['name']}』（节奏调为 {PACE_LABEL[p['pace']]}）")
+            d["total_hours"] = sum(x.get("hours", 0) for x in d["stops"])
 
     if change.get("rainy"):
         used = {s["id"] for d in it["days"] for s in d["stops"]}
@@ -726,6 +733,7 @@ def adjust_plan(itinerary: dict, change: dict, kb: Optional[KnowledgeBase] = Non
             d["legs"] = [l for l in d["legs"] if l.get("from") != rid and l.get("to") != rid]
             if len(d["stops"]) != before:
                 _rebuild_legs_for_day(kb, d, p)
+                d["total_hours"] = sum(x.get("hours", 0) for x in d["stops"])
                 changes.append(f"第{d['day']}天 删去『{kb.loc_by_id.get(rid, {}).get('地点名称', rid)}』")
                 break
 
@@ -735,6 +743,8 @@ def adjust_plan(itinerary: dict, change: dict, kb: Optional[KnowledgeBase] = Non
             used = {s["id"] for d in it["days"] for s in d["stops"]}
             if nid in used:
                 changes.append("该地点已在行程中")
+            elif not it["days"]:
+                changes.append("当前行程为空，请先生成行程再添加地点")
             else:
                 target = next((d for d in it["days"] if len(d["stops"]) < PACE_CAP[p["pace"]]), it["days"][-1])
                 loc = kb.loc_by_id[nid]
@@ -748,6 +758,9 @@ def adjust_plan(itinerary: dict, change: dict, kb: Optional[KnowledgeBase] = Non
                     "ticket_low": lo, "ticket_high": hi,
                     "need_reserve": loc.get("预约要求"), "highlight": loc.get("主要特色"),
                 })
+                # 🌟 新加的点要重算当天交通段，否则没有交通方式/费用，预算也少算
+                _rebuild_legs_for_day(kb, target, p)
+                target["total_hours"] = sum(x.get("hours", 0) for x in target["stops"])
                 changes.append(f"第{target['day']}天 新增『{loc.get('地点名称')}』")
 
     it["profile"] = p
@@ -808,7 +821,7 @@ def extract_slots(text: str) -> dict:
         grp.update(type="solo", size=1)
     if any(k in t for k in ("亲子", "带娃", "带孩子", "一家")):
         grp.update(type="family", with_children=True)
-    m = re.search(r"(\d+)\s*(?:个)?人", t) or re.search(r"([一二两三四五六七八\d]+)\s*(?:个|位)(?:人)?", t)
+    m = re.search(r"(?<![均每])(\d+)\s*(?:个)?人", t) or re.search(r"([一二两三四五六七八九十\d]+)\s*(?:个|位)(?:人)?", t)
     if m:
         n = _cn_to_int(m.group(1))
         if n:
@@ -1040,6 +1053,7 @@ def apply_feedback(itinerary: dict, text: str, kb: Optional[KnowledgeBase] = Non
         if d and len(d["stops"]) > 1:
             s = d["stops"].pop()
             d["legs"] = [l for l in d.get("legs", []) if l.get("to") != s["id"]]
+            d["total_hours"] = sum(x.get("hours", 0) for x in d["stops"])
             it["budget"] = calc_budget(it, kb, normalize_profile(it.get("profile")))
             return it, [f"第{day_no}天 去掉『{s['name']}』，当天只剩 {len(d['stops'])} 个点"]
 
@@ -1052,22 +1066,30 @@ def apply_feedback(itinerary: dict, text: str, kb: Optional[KnowledgeBase] = Non
                 break
         if cat:
             it = _clone(itinerary)
+            field = {"cat2": "二级分类", "cat1": "一级分类"}[cat[0]]
             used = {s["id"] for d in it["days"] for s in d["stops"]}
             changed = []
             for d in it["days"]:
-                for i, s in enumerate(list(d["stops"])):
+                # 🌟 重建列表而不是边遍历边 pop，避免副本索引和原列表错位删错点
+                new_stops = []
+                for s in d["stops"]:
                     if s.get(cat[0]) != cat[1]:
+                        new_stops.append(s)
                         continue
                     alt = next((l for l in kb.locations
-                                if l["序号"] not in used and {"cat2": "二级分类", "cat1": "一级分类"}[cat[0]] in l
-                                and l.get({"cat2": "二级分类", "cat1": "一级分类"}[cat[0]]) != cat[1]), None)
+                                if l["序号"] not in used and field in l
+                                and l.get(field) != cat[1]), None)
                     if alt:
-                        d["stops"][i] = _stop_from_loc(kb, alt, it["profile"], i + 1)
+                        new_stops.append(_stop_from_loc(kb, alt, it["profile"], len(new_stops) + 1))
                         used.add(alt["序号"])
                         changed.append(f"『{s['name']}』→『{alt['地点名称']}』")
                     else:
-                        d["stops"].pop(i)
+                        used.discard(s["id"])
                         changed.append(f"删去『{s['name']}』")
+                d["stops"] = new_stops
+                for i, s in enumerate(d["stops"], 1):
+                    s["order"] = i
+                d["total_hours"] = sum(x.get("hours", 0) for x in d["stops"])
             if not changed:
                 return itinerary, [f"当前行程里没有「{t[-4:]}」类的地点，无需调整"]
             for d in it["days"]:
@@ -1085,7 +1107,8 @@ def apply_feedback(itinerary: dict, text: str, kb: Optional[KnowledgeBase] = Non
 # =========================================================
 # 6. 文本 → 画像（给聊天入口用）
 # =========================================================
-_CN_NUM = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7}
+_CN_NUM = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7,
+           "八": 8, "九": 9, "十": 10}
 
 
 def _cn_to_int(s: str) -> Optional[int]:
@@ -1125,7 +1148,7 @@ def parse_profile_from_text(text: str, base: Optional[dict] = None) -> Optional[
         p["group"].update(type="solo", size=1)
     if "亲子" in t or "带娃" in t or "带孩子" in t or "一家" in t:
         p["group"].update(type="family", size=3, with_children=True)
-    m = re.search(r"(\d+)\s*(?:个)?人", t)
+    m = re.search(r"(?<![均每])(\d+)\s*(?:个)?人", t)
     if m:
         p["group"]["size"] = max(1, min(int(m.group(1)), 8))
 

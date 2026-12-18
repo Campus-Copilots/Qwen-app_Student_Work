@@ -128,6 +128,22 @@ def ask_llm_text(question, landmark=None):
 # ==============================================================================
 # 5. 3D 地图静态服务
 # ==============================================================================
+def _find_free_port(start=8999, end=9010):
+    """启动前先探一个可用端口，保证侧边栏链接和实际服务端口一致。"""
+    import socket
+    for port in range(start, end + 1):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    return start
+
+
+GUIDE_PORT = _find_free_port()
+
+
 class GuideHandler(http.server.SimpleHTTPRequestHandler):
     _weather_cache = {"at": 0.0, "data": None}
 
@@ -293,7 +309,6 @@ def delete_history(selected_chat):
 # 8. 创建 Gradio 页面
 # ==============================================================================
 custom_css = """
-<style>
 /* 强制历史记录列表变高一点，超过就滚动 */
 .custom-scroll {
     max-height: 240px !important;
@@ -323,22 +338,11 @@ custom_css = """
 .custom-scroll::-webkit-scrollbar-track {
     background: transparent !important;
 }
-</style>
 """
 
+# 🌟 css 传纯 CSS（不带 <style> 标签），Gradio 6 里通过 launch() 注入，只此一处
 with gr.Blocks(title="Campus Copilot") as demo:
-    # 🌟 用 gr.HTML 强制注入
-    gr.HTML(custom_css)
-
-    # ... 后面的 stop_state 等代码保持不变 ...
-
     stop_state = gr.State(False)
-
-
-    # 如果还是怕 css 不生效，可以在 Blocks 里面额外插入一段静默的 HTML 注入
-    gr.HTML(f"<style>{custom_css}</style>")
-
-    # ... 下面是你原来的代码 (with gr.Sidebar...) ...
 
     with gr.Sidebar(label="设置", open=True, elem_classes=["custom-sidebar"]):
         is_typing = gr.State(False)
@@ -380,7 +384,9 @@ with gr.Blocks(title="Campus Copilot") as demo:
         """)
 
         gr.Markdown("### 🌤️ 今日天气")
-        gr.HTML(value=render_sidebar_weather())
+        weather_box = gr.HTML(value=render_sidebar_weather())
+        # 🌟 每 10 分钟自动刷新一次天气，避免挂一天还是启动时的旧数据
+        gr.Timer(600).tick(fn=render_sidebar_weather, outputs=[weather_box])
 
         with gr.Accordion("⚙️ 助手与大模型配置", open=False):
             model_dropdown = gr.Dropdown(choices=["qwen-flash", "qwen-plus"], value="qwen-flash",
@@ -388,7 +394,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
 
         with gr.Accordion("🗺️ 西安 3D 导览", open=False):
             gr.HTML(
-                '<a href="http://127.0.0.1:8999" target="_blank" style="display:block;text-align:center;padding:12px;background:var(--button-primary-background-fill);color:var(--button-primary-text-color);text-decoration:none;border-radius:8px;font-weight:bold;">🗺️ 打开西安 3D 地图</a>')
+                f'<a href="http://127.0.0.1:{GUIDE_PORT}" target="_blank" style="display:block;text-align:center;padding:12px;background:var(--button-primary-background-fill);color:var(--button-primary-text-color);text-decoration:none;border-radius:8px;font-weight:bold;">🗺️ 打开西安 3D 地图</a>')
 
         # 🧭 创新点三：智能行程规划（画像 → 关联 → 预算 → 动态调整）
         build_planner_panel()
@@ -463,7 +469,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
         with gr.Column(scale=3):
             with gr.Accordion("📎 上传文档或图片？点此展开", open=False):
                 extra_files = gr.File(label="支持多选",
-                                      file_types=[".pdf", ".docx", ".doc", ".txt", ".jpg", ".jpeg", ".png"],
+                                      file_types=[".pdf", ".docx", ".txt", ".jpg", ".jpeg", ".png", ".webp"],
                                       file_count="multiple", type="filepath", height=100)
 
     # ---------------- 事件绑定 ----------------
@@ -502,16 +508,14 @@ def start_static_server():
         return
     Handler = partial(GuideHandler, directory=static_dir)
     socketserver.ThreadingTCPServer.allow_reuse_address = True
-    port = 8999
-    while port <= 9010:
-        try:
-            httpd = socketserver.ThreadingTCPServer(("0.0.0.0", port), Handler)
-            httpd.daemon_threads = True
-            print(f"✅ 3D 导览独立服务已启动：http://127.0.0.1:{port}")
-            httpd.serve_forever()
-            break
-        except OSError:
-            port += 1
+    # 只监听本机回环地址，避免局域网内他人蹭用 /api/ask 消耗 API Key
+    try:
+        httpd = socketserver.ThreadingTCPServer(("127.0.0.1", GUIDE_PORT), Handler)
+        httpd.daemon_threads = True
+        print(f"✅ 3D 导览独立服务已启动：http://127.0.0.1:{GUIDE_PORT}")
+        httpd.serve_forever()
+    except OSError as e:
+        print(f"⚠️ 3D 导览服务启动失败（端口 {GUIDE_PORT} 被占用）：{e}")
 
 
 if __name__ == "__main__":
@@ -529,5 +533,5 @@ if __name__ == "__main__":
         show_error=True,
         favicon_path=favicon_file,
         theme=gr.themes.Soft(),
-        css=custom_css  # 🌟 关键：把 css 移到这里
+        css=custom_css  # 🌟 纯 CSS，Gradio 6 在 launch() 注入
     )
