@@ -254,6 +254,9 @@ def normalize_retrieval_results(results):
 # 7. 六类结构化数据检索结果整理
 # =========================================================
 
+_LAST_FAQ_DOCS = []
+
+
 def _retrieve_faq_text(query, top_k=5):
     """
     使用混合检索获取六类结构化数据。
@@ -267,6 +270,9 @@ def _retrieve_faq_text(query, top_k=5):
 
     来源信息不作为普通答案独立展示。
     """
+
+    global _LAST_FAQ_DOCS
+    _LAST_FAQ_DOCS = []
 
     if not RAG_ENABLED or hybrid_search is None:
         print("[RAG] 混合检索未启用")
@@ -282,6 +288,7 @@ def _retrieve_faq_text(query, top_k=5):
         )
 
         docs = normalize_retrieval_results(docs)
+        _LAST_FAQ_DOCS = docs
 
         print(f"[Hybrid] 最终检索结果：{len(docs)} 条")
 
@@ -856,6 +863,24 @@ def generate_reply(message, history, model_choice, api_key):
                 print(f"[Planner] 跳过：{e}")
 
         # -------------------------------------------------
+        # 10.4c 创新点四：图片智能检索（独立 SQLite 图片库）
+        # -------------------------------------------------
+        image_html = ""
+        if user_text:
+            try:
+                from src.image_answer import build_image_answer
+                image_html = build_image_answer(
+                    user_text,
+                    knowledge_records=_LAST_FAQ_DOCS,
+                    top_k=3,
+                )
+                if image_html:
+                    print(f"[Image] 已附上图片，HTML 字符数：{len(image_html)}")
+            except Exception as e:
+                print(f"[Image] 图片检索跳过：{e}")
+                image_html = ""
+
+        # -------------------------------------------------
         # 10.5 天气查询
         # -------------------------------------------------
 
@@ -979,6 +1004,13 @@ def generate_reply(message, history, model_choice, api_key):
 不必每次都机械套用固定格式，
 根据问题灵活组织回答。
 """
+
+        if image_html:
+
+            system_prompt += (
+                "\n\n【图片说明】系统已经为本题从独立图片库检索到相关图片，"
+                "会在回答末尾自动附加。正文中不要再输出任何 <img> 标签。"
+            )
 
         if rag_context:
 
@@ -1179,6 +1211,12 @@ def generate_reply(message, history, model_choice, api_key):
                 partial_response += chunk
 
                 yield partial_response
+
+        if image_html and partial_response:
+
+            partial_response = partial_response + "\n\n" + image_html
+
+            yield partial_response
 
         print("[LLM] 本次生成结束")
 
