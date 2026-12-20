@@ -1,0 +1,265 @@
+[
+  {
+    "image_id": "IMG000001",
+    "image_name": "西安城墙永宁门城楼（雨后黄昏）",
+    "city": "西安市",
+    "district": "碑林区",
+    "spot_name": "西安城墙",
+    "area": "永宁门（南门）",
+    "scene_type": "建筑外观",
+    "image_type": "建筑",
+    "time_of_day": "黄昏日落",
+    "season": "未确认",
+    "purpose": [
+      "景点介绍",
+      "拍照机位"
+    ],
+    "tags": [
+      "西安城墙",
+      "永宁门",
+      "南门",
+      "城楼",
+      "雨后"
+    ],
+    "description": "西安城墙永宁门（南门）城楼正面：雨后傍晚，广场地面湿润反光，两侧灯柱亮灯，远处城楼与红色灯笼串清晰可见，广场上只有少数行人。",
+    "file_path": "images/西安/西安城墙/西安_城墙_南门段_001.jpg",
+    "file_format": "jpg",
+    "width": 671,
+    "height": 503,
+    "file_size_bytes": 54791,
+    "sha256": "d76d8554bb059c792c85ee622ce7de38d55f4cc9813aaa1661017a7b71df414c",
+    "source_type": "其他可核实来源",
+    "source_platform": "携程攻略·游记",
+    "source_url": "https://you.ctrip.com/travels/xian7/3970356.html",
+    "source_page_title": "周末两日游西安，老腿累的直发酸（周末两天，回民街吃遍）",
+    "author_credit": "YoYo_1I4P1Z2R",
+    "license_name": "未确认（公开游记配图）",
+    "license_url": "",
+    "fetched_at": "2026-12-18",
+    "knowledge_refs": [
+      {
+        "record_type": "旅游问答",
+        "record_id": "Q2"
+      },
+      {
+        "record_type": "旅游地点",
+        "record_id": "L005"
+      }
+    ],
+    "review_status": "待核实",
+    "review_method": "人工查看",
+    "review_note": "初筛：看图与来源图注「西安城墙南门段实拍」一致（永宁门城楼广场）；授权未确认，待授权核实后转审核通过",
+    "reviewed_by": "",
+    "reviewed_at": "2026-12-18",
+    "allow_use": "待定",
+    "created_at": "2026-12-18 11:30:00",
+    "updated_at": "2026-12-18 11:30:00"
+  },
+  {
+    "image_id": "IMG000002",
+    "image_name": "回民街「矮子酥饼」礼盒包装（图注写的是回民街小吃街）",
+    "city": "西安市",
+    "district": "莲湖区",
+    "spot_name": "北院门（回民街）",
+    "area": "北院门",
+    "scene_type": "文创商品",
+    "image_type": "商品",
+    "time_of_day": "未确认",
+    "season": "未确认",
+    "purpose": [],
+    "tags": [
+      "矮子酥饼",
+      "特产",
+      "包装盒",
+      "错配样本"
+    ],
+    "description": "竖幅照片：黑色「矮子酥饼」礼品盒特写（盒身印有「矮子酥饼」「一杯茶 一口酥 你的中式下午茶」）。画面中没有任何回民街街景、店铺门面或行人。",
+    "file_path": "images/西安/北院门（回民街）/西安_回民街_街区_001.jpg",
+    "file_format": "jpg",
+    "width": 435,
+    "height": 1413,
+    "file_size_bytes": 124028,
+    "sha256": "bccab314930136852c1950f7dfb4b394d918a68a7168740d07027b5c70b46cec",
+    "source_type": "其他可核实来源",
+    "source_platform": "携程攻略·游记",
+    "source_url": "https://you.ctrip.com/travels/xian7/3970356.html",
+    "source_page_title": "周末两日游西安，老腿累的直发酸（周末两天，回民街吃遍）",
+    "author_credit": "YoYo_1I4P1Z2R",
+    "license_name": "未确认（公开游记配图）",
+    "license_url": "",
+    "fetched_at": "2026-12-18",
+    "knowledge_refs": [
+      {
+        "record_type": "旅游问答",
+        "record_id": "Q1"
+      }
+    ],
+    "review_status": "审核不通过",
+    "review_method": "人工查看",
+    "review_note": "人工看图：来源图注写「回民街小吃街实拍」，实际是「矮子酥饼」礼盒，内容不符，判不通过（原 Q1 配图错配）",
+    "reviewed_by": "",
+    "reviewed_at": "2026-12-18",
+    "allow_use": "否",
+    "created_at": "2026-12-18 11:30:00",
+    "updated_at": "2026-12-18 11:30:00"
+  },
+  {
+    "image_id": "IMG000003",
+    "image_name": "兵马俑坑内陶俑队列",
+    "city": "西安市",
+    "district": "临潼区",
+    "spot_name": "秦始皇帝陵博物院（兵马俑）",
+    "area": "",
+    "scene_type": "内部展厅/坑道",
+    "image_type": "景观",
+    "time_of_day": "白天",
+    "season": "全年",
+    "purpose": [
+      "景点介绍"
+    ],
+    "tags": [
+      "兵马俑",
+      "俑坑",
+      "陶俑",
+      "博物馆",
+      "室内展馆"
+    ],
+    "description": "秦始皇帝陵博物院兵马俑坑内景：坑道被夯土隔梁分隔，坑内成排站立陶俑与陶马，上方为展馆钢结构屋顶，右侧参观通道上可见游客。",
+    "file_path": "images/西安/秦始皇帝陵博物院（兵马俑）/西安_兵马俑_俑坑_001.jpg",
+    "file_format": "jpg",
+    "width": 600,
+    "height": 400,
+    "file_size_bytes": 114718,
+    "sha256": "fe9bcda775c4d228c7c7ca1e75929590ec86b2af3abb5681bdd10c35efdf1984",
+    "source_type": "其他可核实来源",
+    "source_platform": "Trip.com 旅拍（Trip Moments）",
+    "source_url": "https://tw.trip.com/moments/detail/xi-an-7-132789693/",
+    "source_page_title": "兵馬俑保姆級旅遊指南（當現代遇見秦俑）",
+    "author_credit": "Trip.com 用户",
+    "license_name": "未确认（公开游记配图）",
+    "license_url": "",
+    "fetched_at": "2026-12-18",
+    "knowledge_refs": [
+      {
+        "record_type": "旅游问答",
+        "record_id": "Q12"
+      },
+      {
+        "record_type": "旅游地点",
+        "record_id": "L001"
+      }
+    ],
+    "review_status": "待核实",
+    "review_method": "人工查看",
+    "review_note": "初筛：看图与图注「兵马俑坑实拍」一致；具体坑号无法从图中确认，area 留空；授权未确认",
+    "reviewed_by": "",
+    "reviewed_at": "2026-12-18",
+    "allow_use": "待定",
+    "created_at": "2026-12-18 11:30:00",
+    "updated_at": "2026-12-18 11:30:00"
+  },
+  {
+    "image_id": "IMG000004",
+    "image_name": "大雁塔北广场音乐喷泉夜景",
+    "city": "西安市",
+    "district": "雁塔区",
+    "spot_name": "大雁塔北广场（音乐喷泉）",
+    "area": "北广场",
+    "scene_type": "活动演出",
+    "image_type": "景观",
+    "time_of_day": "夜晚",
+    "season": "未确认",
+    "purpose": [
+      "夜景打卡",
+      "玩法推荐"
+    ],
+    "tags": [
+      "大雁塔北广场",
+      "音乐喷泉",
+      "夜景",
+      "灯光"
+    ],
+    "description": "大雁塔北广场音乐喷泉夜景：多组水柱在彩灯照射下喷起，地面水面反光，背景为亮灯的中式建筑轮廓，夜色深暗。",
+    "file_path": "images/西安/大雁塔北广场（音乐喷泉）/西安_大雁塔北广场_音乐喷泉_001.jpg",
+    "file_format": "jpg",
+    "width": 671,
+    "height": 503,
+    "file_size_bytes": 100235,
+    "sha256": "9b2a1ec7f0dba751b6dab89318af2b27ae7c4b6ca24951a8e0d97ea21aa4214c",
+    "source_type": "其他可核实来源",
+    "source_platform": "携程攻略·游记",
+    "source_url": "https://you.ctrip.com/travels/xian7/3970356.html",
+    "source_page_title": "周末两日游西安，老腿累的直发酸（周末两天，回民街吃遍）",
+    "author_credit": "YoYo_1I4P1Z2R",
+    "license_name": "未确认（公开游记配图）",
+    "license_url": "",
+    "fetched_at": "2026-12-18",
+    "knowledge_refs": [
+      {
+        "record_type": "旅游问答",
+        "record_id": "Q19"
+      },
+      {
+        "record_type": "旅游地点",
+        "record_id": "L074"
+      }
+    ],
+    "review_status": "待核实",
+    "review_method": "人工查看",
+    "review_note": "初筛：看图与图注「大雁塔北广场音乐喷泉夜景」一致；授权未确认",
+    "reviewed_by": "",
+    "reviewed_at": "2026-12-18",
+    "allow_use": "待定",
+    "created_at": "2026-12-18 11:30:00",
+    "updated_at": "2026-12-18 11:30:00"
+  },
+  {
+    "image_id": "IMG000005",
+    "image_name": "兵马俑坑内景（原图注：大唐不夜城夜景）",
+    "city": "西安市",
+    "district": "雁塔区",
+    "spot_name": "大唐不夜城步行街",
+    "area": "",
+    "scene_type": "活动演出",
+    "image_type": "景观",
+    "time_of_day": "未确认",
+    "season": "未确认",
+    "purpose": [
+      "夜景打卡"
+    ],
+    "tags": [
+      "大唐不夜城",
+      "夜景",
+      "错配样本"
+    ],
+    "description": "实际画面为兵马俑坑内成排陶俑与夯土隔梁（室内钢结构展馆），不是大唐不夜城夜景；与来源图注不符。",
+    "file_path": "images/西安/大唐不夜城步行街/西安_大唐不夜城_夜景_001.jpg",
+    "file_format": "jpg",
+    "width": 640,
+    "height": 480,
+    "file_size_bytes": 80506,
+    "sha256": "d42c6caa233664b97a743654ed91db084deffd57b194b4b7f787b3c6f562aa26",
+    "source_type": "其他可核实来源",
+    "source_platform": "去哪儿攻略·游记",
+    "source_url": "https://touch.travel.qunar.com/youji/7845595",
+    "source_page_title": "浅游西安2天2晚",
+    "author_credit": "lxuh6929",
+    "license_name": "未确认（公开游记配图）",
+    "license_url": "",
+    "fetched_at": "2026-12-18",
+    "knowledge_refs": [
+      {
+        "record_type": "旅游问答",
+        "record_id": "Q22"
+      }
+    ],
+    "review_status": "审核不通过",
+    "review_method": "人工查看",
+    "review_note": "人工看图：图注「大唐不夜城夜景实拍」，实际是兵马俑坑内景，内容不符，判不通过（原 Q22 配图错配）",
+    "reviewed_by": "",
+    "reviewed_at": "2026-12-18",
+    "allow_use": "否",
+    "created_at": "2026-12-18 11:30:00",
+    "updated_at": "2026-12-18 11:30:00"
+  }
+]
