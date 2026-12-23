@@ -147,6 +147,12 @@ GUIDE_PORT = _find_free_port()
 class GuideHandler(http.server.SimpleHTTPRequestHandler):
     _weather_cache = {"at": 0.0, "data": None}
 
+    def end_headers(self):
+        # 3D 页面与接口一律禁用缓存，避免浏览器继续使用旧的 index.html / city.js
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        super().end_headers()
+
     def _send_json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code);
@@ -169,6 +175,20 @@ class GuideHandler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 self._send_json(200, {"ok": False, "error": str(e)})
         else:
+            # 访问根路径时统一跳到带版本号的地址：浏览器缓存里旧的 "/" 条目就再也命中不到
+            if request_path == "" and "?" not in self.path:
+                try:
+                    stamp = int(os.path.getmtime(os.path.join(self.directory, "index.html")))
+                except Exception:
+                    stamp = int(time.time())
+                self.send_response(302)
+                self.send_header("Location", "/index.html?v=%d" % stamp)
+                self.end_headers()
+                return
+            # 丢掉条件请求头，强制服务端始终返回 200 和最新正文，避免浏览器靠 304 复用旧页面
+            for h in ("If-Modified-Since", "If-None-Match", "If-Range"):
+                if self.headers.get(h) is not None:
+                    del self.headers[h]
             super().do_GET()
 
     def do_OPTIONS(self):

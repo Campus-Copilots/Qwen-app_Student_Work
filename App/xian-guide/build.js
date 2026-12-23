@@ -1,19 +1,36 @@
-import*as THREE from 'three';
-// 通用材质
-const mat = (c, e=0x000000, ei=0) =>
-  new THREE.MeshStandardMaterial({ color:c, emissive:e, emissiveIntensity:ei, roughness:.8 });
-const box = (w,h,d,m,x,y,z,g=new THREE.Group()) => {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m);
-  b.position.set(x,y,z); g.add(b); return b;
+/**
+ * build.js — 长安沙盘的全部建筑模型（唯一存放处）
+ * =============================================================================
+ * 两类 builder，区别只在「材质从哪来」：
+ *   A. 五个主地标：buildZhonglou / buildShaanxiMuseum / buildDayanta /
+ *      buildTangMall / buildMixc —— 内部自造材质（本地 mat 辅助），
+ *      摆进场景后由 city.js 的 adoptModel + repaintLegacy 接管昼夜换色。
+ *   B. 简模与专用模型：buildGulou / buildShuyuanmen / buildGuangrensi /
+ *      buildXiaoyanta / buildChenghuang / buildQingzhensi / buildTvTower /
+ *      buildCampus —— 签名 buildXxx(mt, C)，mt 是 city.js 注入的 makeMat，
+ *      材质会登记进 registry，昼夜自动换色；C 是 city.js 的调色板。
+ * 几何辅助：box/hipRoof（A 类用）、bx/roofPyramid（B 类用，带阴影）。
+ * 单位：场景单位（水平 1 单位 ≈ 50 m），每个 builder 原点在建筑底面中心。
+ * =============================================================================
+ */
+
+import * as THREE from 'three';
+
+// 通用材质（A 类地标内部使用）
+const mat = (c, e = 0x000000, ei = 0) =>
+  new THREE.MeshStandardMaterial({ color: c, emissive: e, emissiveIntensity: ei, roughness: .8 });
+const box = (w, h, d, m, x, y, z, g = new THREE.Group()) => {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.position.set(x, y, z); g.add(b); return b;
 };
 // 攒尖/庑殿顶：四棱锥压扁
-const hipRoof = (w,h,d,m,x,y,z,g) => {
-  const r = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*.78, h, 4), m);
-  r.rotation.y = Math.PI/4; r.scale.set(w/Math.max(w,d), 1, d/Math.max(w,d));
-  r.position.set(x,y,z); g.add(r); return r;
+const hipRoof = (w, h, d, m, x, y, z, g) => {
+  const r = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * .78, h, 4), m);
+  r.rotation.y = Math.PI / 4; r.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+  r.position.set(x, y, z); g.add(r); return r;
 };
 
-//五个地标（程序化建模）
+// 五个主地标（程序化建模）
 export function buildZhonglou(){            // 钟楼：石基座 + 朱红木身 + 双重绿檐 + 金顶 
   const g = new THREE.Group();
   box(14,2.5,14, mat(0x5a5f6e), 0,1.25,0, g);                    // 石台基
@@ -88,5 +105,233 @@ export function buildMixc(){                // 万象城：现代玻璃 mall + �
     mat(0x111827, 0xffffff, .9));
   sign.position.set(0,8.2,6.1); g.add(sign);                     // 招牌底
   box(18.6,.5,12.6, mat(0x9fb3c8), 0,7.25,0, g);                 // 檐口线
+  return g;
+}
+
+/* ==================== 简模（自 city.js 迁入，统一由本文件管理） ====================
+ * 与上面五个地标不同，这里的 builder 不自造材质，而是接收 city.js 注入的两个东西：
+ *   mt —— city.js 的 makeMat(pair, opt)；材质会登记进全局 registry，昼夜切换时自动换色
+ *   C  —— city.js 的调色板（{ red, tileGrey, glowWarm, ... }）
+ * 这样既把建模代码集中到 build.js，又不打断「昼夜自动换色」这条依赖。
+ * 单位：场景单位（1 ≈ 70 m），每个 builder 原点在底部中心。
+ * ================================================================================== */
+
+// 立方体块（带阴影），返回 mesh
+export function bx(g, w, h, d, m, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+
+// 四棱攒尖/庑殿屋顶：y 为檐口底面高度（底贴在 y 处，不会悬空）。
+// 顺序要紧：先 rotateY(45°) 把四棱锥转成边平行坐标轴的正方形，再 scale 拉伸长宽；
+// 若先 scale 后旋转，w≠d 时四顶点会共线塌成一张平面。
+export function roofPyramid(g, w, h, d, m, x, y, z) {
+  const geo = new THREE.ConeGeometry(1, 1, 4);
+  geo.rotateY(Math.PI / 4);
+  geo.translate(0, 0.5, 0);
+  geo.scale(w * 0.70710678, h, d * 0.70710678);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+
+/* 鼓楼：砖石台基 + 朱红木身 + 二重檐 */
+export function buildGulou(mt, C) {
+  const g = new THREE.Group();
+  const stone = mt(C.stone), stone2 = mt(C.stone2);
+  const red = mt(C.red), tile = mt(C.tileGrey), warm = mt(C.glowWarm, { glow: 1.1 });
+  bx(g, 42, 10, 30, stone, 0, 5, 0);
+  bx(g, 43, 1, 31, stone2, 0, 10.5, 0);          // 台基顶 11
+  bx(g, 34, 11, 24, red, 0, 16.5, 0);            // 一层木身 11~22
+  roofPyramid(g, 40, 9.2, 30, tile, 0, 21.8, 0); // 一重檐底 21.8，尖顶 31.0
+  bx(g, 26, 6.8, 18, red, 0, 27.9, 0);           // 二层木身 24.5~31.3（从屋顶坡面伸出）
+  roofPyramid(g, 32, 8.5, 24, tile, 0, 31.0, 0); // 二重檐底 31.0
+  bx(g, 15, 2.2, 0.4, warm, 0, 16.5, 12.1);
+  bx(g, 15, 2.2, 0.4, warm, 0, 16.5, -12.1);
+  bx(g, 11, 1.8, 0.4, warm, 0, 28, 9.05);
+  bx(g, 11, 1.8, 0.4, warm, 0, 28, -9.05);
+  return g;
+}
+
+/* 书院门：木牌坊 + 四隅小院 */
+export function buildShuyuanmen(mt, C) {
+  const g = new THREE.Group();
+  const wood = mt(C.wood), tile = mt(C.tileGrey);
+  const white = mt(C.white), red = mt(C.red), warm = mt(C.glowWarm, { glow: 1.0 });
+  [-3.2, 3.2].forEach((x) => bx(g, 0.8, 8, 0.8, wood, x, 4, 0));
+  bx(g, 9.5, 0.7, 1.0, wood, 0, 7.4, 0);
+  bx(g, 11, 1.4, 2.6, tile, 0, 8.6, 0);          // 牌坊檐板顶 9.3
+  roofPyramid(g, 11, 2.6, 3.2, tile, 0, 9.1, 0);
+  bx(g, 4, 0.9, 0.3, red, 0, 6.4, 0.4);
+  [[-9, 1], [9, 1], [-9, -1], [9, -1]].forEach(([x, s]) => {
+    bx(g, 7, 4.2, 6, white, x, 2.1, s * 7);      // 墙顶 4.2
+    roofPyramid(g, 8, 2.2, 7, tile, x, 4.0, s * 7);
+    bx(g, 4.6, 1.6, 0.3, warm, x, 2.2, s * 7 + s * 3.1);
+  });
+  return g;
+}
+
+/* 广仁寺：红墙金顶主殿 + 白塔 */
+export function buildGuangrensi(mt, C) {
+  const g = new THREE.Group();
+  const red = mt(C.red), gold = mt(C.gold, { rough: 0.5, metal: 0.35 });
+  const white = mt(C.white), warm = mt(C.glowWarm, { glow: 1.0 });
+  bx(g, 30, 8, 20, red, 0, 4, 0);                // 墙顶 8
+  bx(g, 20, 1.2, 14, white, 0, 8.4, 0);          // 白台顶 9.0
+  roofPyramid(g, 24, 4.8, 17, gold, 0, 8.8, 0);
+  bx(g, 12, 5, 11, red, -13, 2.5, 7);            // 墙顶 5.0
+  roofPyramid(g, 14, 3.8, 13, gold, -13, 4.8, 7);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.8, 1.6, 12), white);
+  base.position.set(10, 0.8, 8); base.castShadow = true; g.add(base);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.1, 9, 12), white);
+  body.position.set(10, 6, 8); body.castShadow = true; g.add(body);
+  const top = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.2, 12), gold);
+  top.position.set(10, 11.9, 8); top.castShadow = true; g.add(top); // 底 10.3 咬住塔身顶 10.5
+  bx(g, 8, 2.4, 0.4, warm, 0, 3.4, 10.1);
+  return g;
+}
+
+/* 小雁塔：13 层密檐 */
+export function buildXiaoyanta(mt, C) {
+  const g = new THREE.Group();
+  const brick = mt({ day: 0xe0c9a6, night: 0x6b5b46 });
+  const eave = mt(C.tileGrey), warm = mt(C.glowWarm, { glow: 0.9 });
+  bx(g, 14, 2, 14, mt(C.stone), 0, 1, 0);
+  let y = 2, w = 10;
+  for (let i = 0; i < 13; i++) {
+    const h = i === 0 ? 4.2 : 2.4;
+    bx(g, w, h, w, brick, 0, y + h / 2, 0);
+    if (i === 0) bx(g, 2.2, 2.6, 0.3, warm, 0, y + h / 2, w / 2 + 0.1);
+    bx(g, w + 1.1, 0.4, w + 1.1, eave, 0, y + h + 0.2, 0);
+    y += h + 0.45;
+    w *= 0.93;
+  }
+  const roofBase = y - 0.12;   // 咬住最上层塔檐
+  roofPyramid(g, w + 2.2, 3.2, w + 2.2, eave, 0, roofBase, 0);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3, 8), mt(C.gold, { metal: 0.4 }));
+  spire.position.y = roofBase + 3.2 + 1.1; spire.castShadow = true; g.add(spire);
+  return g;
+}
+
+/* 城隍庙：前后两殿 + 院墙 */
+export function buildChenghuang(mt, C) {
+  const g = new THREE.Group();
+  const red = mt(C.red), tile = mt(C.tileGrey), stone = mt(C.stone);
+  const warm = mt(C.glowWarm, { glow: 1.0 });
+  bx(g, 26, 1.2, 22, stone, 0, 0.6, 0);
+  bx(g, 20, 7, 12, red, 0, 4.4, -3);             // 墙顶 7.9
+  roofPyramid(g, 24, 4.8, 15, tile, 0, 7.7, -3);
+  bx(g, 14, 6, 8, red, 0, 3.6, 9);               // 墙顶 6.6
+  roofPyramid(g, 17, 4.0, 10, tile, 0, 6.4, 9);
+  bx(g, 6, 2, 0.3, warm, 0, 3, 13.1);
+  [[0, -11, 26, 1], [0, 11, 26, 1], [-13, 0, 1, 22], [13, 0, 1, 22]].forEach(([x, z, w, d]) => {
+    bx(g, w, 3.4, d, red, x, 1.7, z);
+  });
+  return g;
+}
+
+/* 清真大寺：礼拜殿 + 木塔 + 院墙 */
+export function buildQingzhensi(mt, C) {
+  const g = new THREE.Group();
+  const white = mt(C.white), tile = mt(C.tileGrey), red = mt(C.red);
+  const wood = mt(C.wood), warm = mt(C.glowWarm, { glow: 1.0 });
+  bx(g, 30, 1, 26, mt(C.stone2), 0, 0.5, 0);
+  bx(g, 16, 6.5, 10, white, 0, 3.6, -4);         // 墙顶 6.85
+  roofPyramid(g, 19, 5.0, 13, tile, 0, 6.7, -4);
+  bx(g, 10, 5, 7, white, -11, 2.9, 6);           // 墙顶 5.4
+  roofPyramid(g, 12, 3.8, 9, tile, -11, 5.2, 6);
+  bx(g, 4, 9, 4, wood, 8, 4.5, 7);               // 墙顶 9.0
+  roofPyramid(g, 6, 3.4, 6, tile, 8, 8.8, 7);
+  bx(g, 9, 2, 0.3, warm, 0, 3, 1.2);
+  [[0, -13, 30, 1], [0, 13, 30, 1], [-15, 0, 1, 26], [15, 0, 1, 26]].forEach(([x, z, w, d]) => {
+    bx(g, w, 3, d, red, x, 1.5, z);
+  });
+  return g;
+}
+
+/* 西部之光电视塔（原点在底部中心） */
+export function buildTvTower(mt, C) {
+  const g = new THREE.Group();
+  const shaftM = mt({ day: 0xe9e5dc, night: 0x5b6b80 }, { rough: 0.8 });
+  const podM = mt({ day: 0xd7e3ea, night: 0x3d5a7a }, { rough: 0.4, metal: 0.2 });
+  const goldM = mt(C.gold, { rough: 0.4, metal: 0.4 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 0.6, 16), mt(C.stone));
+  base.position.y = 0.3; g.add(base);
+  const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.72, 7.0, 20), shaftM);
+  s1.position.y = 4.0; s1.castShadow = true; g.add(s1);
+  const pod = new THREE.Mesh(new THREE.SphereGeometry(1.25, 24, 16), podM);
+  pod.scale.y = 0.58; pod.position.y = 7.7; pod.castShadow = true; g.add(pod);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 0.32, 24),
+    mt(C.strip, { glow: 1.6, emissiveColor: 0xffd27a }));
+  band.position.y = 7.7; g.add(band);
+  const s2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.3, 3.6, 14), shaftM);
+  s2.position.y = 10.2; s2.castShadow = true; g.add(s2);
+  const top = new THREE.Mesh(new THREE.ConeGeometry(0.14, 2.4, 10), goldM);
+  top.position.y = 13.1; g.add(top);
+  return g;
+}
+
+/* 西北大学长安校区：红顶教学楼 + 钟楼图书馆 + 操场跑道 */
+export function buildCampus(mt, C) {
+  const g = new THREE.Group();
+  const lawn = mt(C.campusLawn, { rough: 1 });
+  const wall = mt({ day: 0xf5efe2, night: 0x59697e });
+  const roofM = mt({ day: 0xb24735, night: 0x6b332b }, { rough: 0.85 });
+  const stone = mt(C.plaza);
+  const trackM = mt(C.track, { rough: 0.95 });
+  const gold = mt(C.gold, { glow: 0.8 });
+
+  bx(g, 23.5, 0.12, 17.5, stone, 0, 0.06, 0);
+  bx(g, 22.8, 0.14, 16.8, lawn, 0, 0.08, 0);
+  bx(g, 1.2, 0.03, 15.5, stone, -1.5, 0.16, 0);
+  bx(g, 19, 0.03, 1.1, stone, -1.5, 0.16, -0.5);
+
+  // 图书馆 + 钟楼
+  bx(g, 7.2, 1.8, 3.0, wall, -2.5, 1.05, -5.6);           // 墙顶 1.95
+  roofPyramid(g, 7.8, 0.9, 3.6, roofM, -2.5, 1.85, -5.6);
+  bx(g, 2.0, 4.4, 2.0, wall, -2.5, 2.35, -5.6);           // 钟楼墙顶 4.55
+  bx(g, 1.4, 0.45, 0.12, gold, -2.5, 3.5, -4.54);
+  roofPyramid(g, 2.6, 1.1, 2.6, roofM, -2.5, 4.45, -5.6);
+
+  // 两侧对称红顶教学楼
+  [-8.2, -5.4, 2.6].forEach((x) => {
+    [-2.4, 2.6].forEach((z) => {
+      bx(g, 2.3, 1.15, 2.6, wall, x, 0.72, z);            // 墙顶 1.295
+      roofPyramid(g, 2.7, 0.65, 3.0, roofM, x, 1.2, z);
+    });
+  });
+
+  // 红色跑道圆环 + 绿茵场
+  const ringShape = new THREE.Shape();
+  ringShape.absellipse(0, 0, 3.6, 2.7, 0, Math.PI * 2, false, 0);
+  const hole = new THREE.Path();
+  hole.absellipse(0, 0, 2.85, 1.95, 0, Math.PI * 2, true, 0);
+  ringShape.holes.push(hole);
+  const trackGeo = new THREE.ShapeGeometry(ringShape, 40);
+  trackGeo.rotateX(-Math.PI / 2);
+  const trackMesh = new THREE.Mesh(trackGeo, trackM);
+  trackMesh.position.set(7.4, 0.175, 0.8);
+  trackMesh.receiveShadow = true;
+  g.add(trackMesh);
+
+  const fieldGeo = new THREE.CircleGeometry(1, 36);
+  fieldGeo.scale(2.85, 1.95, 1);
+  fieldGeo.rotateX(-Math.PI / 2);
+  const field = new THREE.Mesh(fieldGeo, mt({ day: 0x7fb86a, night: 0x2c5a45 }));
+  field.position.set(7.4, 0.18, 0.8);
+  g.add(field);
+  [-0.8, 0, 0.8].forEach((dz) => {
+    bx(g, 3.4, 0.01, 0.06, wall, 7.4, 0.19, 0.8 + dz);
+  });
+
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), wall);
+  dome.position.set(6.8, 0.6, 6.2); dome.castShadow = true; g.add(dome);
+  bx(g, 3.2, 0.6, 3.2, wall, 6.8, 0.4, 6.2);
   return g;
 }
