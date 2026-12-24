@@ -1325,7 +1325,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   /* ---------- 建筑白模 ---------- */
   onStatus('正在铺街区方柱与灯带…');
   // 夜景楼体：冷灰蓝剪影，不自发光，暖灯火只留给景点与路灯
-  const bldgMat = makeMat({ day: 0xffffff, night: 0x2c333e }, { rough: 0.92, glow: 0, emissiveColor: 0xffb765 });
+  const bldgMat = makeMat({ day: 0xffffff, night: 0x38414d }, { rough: 0.92, glow: 0, emissiveColor: 0xffb765 });
   const padMat = makeMat(C.blockPad, { rough: 1 });
   const boxes = [];
   const pads = [];
@@ -1600,7 +1600,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   const bandMat = makeMat({ day: 0x93a6b2, night: 0x3a352c }, { rough: 0.4, glow: 0.5, emissiveColor: 0xffc98a });
   const gearMat = makeMat({ day: 0xcbc5b6, night: 0x63615a }, { rough: 0.9 });
   const plinthList = boxes.filter((b) => b.h > 0.45);
-  const bandList = boxes.filter((b, i) => b.h > 1.45 && ((i * 37) % 100) < 75);
+  const bandList = boxes.filter((b, i) => b.h > 1.25 && ((i * 37) % 100) < 85);
   const gearList = boxes.filter((b, i) => b.h > 0.85 && ((i * 71) % 100) < 26);
   const plinthInst = new THREE.InstancedMesh(boxGeo, plinthMat, Math.max(1, plinthList.length));
   plinthList.forEach((b, i) => {
@@ -2278,7 +2278,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     hemi.color.copy(cA.setHex(0xfffdf8)).lerp(cB.setHex(0xa9c4f2), nightK);
     hemi.groundColor.copy(cA.setHex(0xcfc3a8)).lerp(cB.setHex(0x2b3a4a), nightK);
     amb.color.copy(cA.setHex(0xffffff)).lerp(cB.setHex(0xffdcb0), nightK);
-    ambBase = 0.10 + 0.26 * nightK;
+    ambBase = 0.16 + 0.26 * nightK;
     amb.intensity = ambBase;
     renderer.toneMappingExposure = 1.0 + 0.34 * nightK + (wx ? (wx.exp - 1) * 0.6 : 0);
     deskMat.color.copy(cA.setHex(0xf4efe4)).lerp(cB.setHex(0x0d1520), nightK);
