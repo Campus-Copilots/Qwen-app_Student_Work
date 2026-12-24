@@ -2092,16 +2092,18 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   /* ---------- 标签 ---------- */
   const labelEls = new Map();
   if (labelsBox) {
+    const HUB = ['xb', 'rail', 'airport'];
     const all = [
-      ...LANDMARKS.map((d) => ({ id: d.id, name: d.name, simple: false })),
+      ...LANDMARKS.map((d) => ({ id: d.id, name: d.name, simple: false, cat: 'main' })),
       ...EXTRA_SPOTS.map((d) => ({
         id: d.id, name: d.campus ? '西北大学 · 长安校区' : d.name,
-        simple: true, campus: !!d.campus,
+        simple: true, campus: !!d.campus, hub: HUB.includes(d.id),
+        cat: d.campus ? 'campus' : (HUB.includes(d.id) ? 'hub' : 'site'),
       })),
     ];
     all.forEach((d) => {
       const el = document.createElement('div');
-      el.className = 'lbl' + (d.campus ? ' campus' : (d.simple ? ' simple' : ''));
+      el.className = 'lbl ' + d.cat;
       el.textContent = d.name;
       el.onclick = () => select(d.id);
       labelsBox.appendChild(el);

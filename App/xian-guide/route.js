@@ -4,7 +4,7 @@
 // 智能行程规划（planner_ui.py）生成行程后会自动给出带路线参数的链接。
 import * as THREE from 'three';
 import { LANDMARKS } from './data.js?v=8';
-import { EXTRA_SPOTS } from './city.js?v=43';
+import { EXTRA_SPOTS } from './city.js?v=44';
 
 /* 规划/口语里常见的叫法 -> 沙盘景点 id */
 const ALIASES = [
@@ -169,6 +169,8 @@ export function initRoute(sb) {
 
   function showRoute(names) {
     clearRoute(true);   // 只清理旧路线对象，保留 URL 上的 route 参数（刷新后仍能复现路线）
+    const wEl = document.getElementById('welcomeTip');
+    if (wEl) wEl.classList.add('gone');
     const spots = [];
     const skipped = [];
     const seen = new Set();
@@ -246,31 +248,32 @@ export function initRoute(sb) {
 
     sb.scene.add(group);
 
-    /* 路线说明卡片（动态创建，不改动现有 CSS） */
+    /* 路线说明卡片（结构样式见 style.css .route-card） */
     card = document.createElement('div');
-    card.style.cssText =
-      'position:fixed;left:50%;bottom:56px;transform:translateX(-50%);z-index:60;' +
-      'max-width:86vw;padding:12px 18px;border-radius:14px;' +
-      'background:rgba(40,28,8,0.86);border:1px solid #ffd76a;color:#ffe6a8;' +
-      'font:14px/1.8 "Microsoft YaHei",sans-serif;box-shadow:0 6px 30px rgba(255,195,62,0.25);' +
-      'backdrop-filter:blur(6px);';
+    card.className = 'route-card';
     const title = document.createElement('div');
-    title.style.cssText = 'font-weight:700;color:#ffd76a;margin-bottom:2px;';
+    title.className = 'rc-title';
     title.textContent = '🧭 规划路线 · 金线动态导览';
     const body = document.createElement('div');
-    body.textContent = spots.map((s, i) => (i + 1) + ' ' + s.name).join(' → ');
+    body.className = 'rc-body';
+    body.innerHTML = spots.map((s, i) => {
+      const badge = i === 0 ? '起点' : (i === spots.length - 1 ? '终点' : '');
+      return '<div class="rc-node' + (i === 0 ? ' rc-start' : i === spots.length - 1 ? ' rc-end' : '') + '">' +
+        '<span class="rc-idx">' + (i + 1) + '</span>' +
+        '<span class="rc-name">' + s.name + '</span>' +
+        (badge ? '<span class="rc-badge">' + badge + '</span>' : '') +
+      '</div>';
+    }).join('');
     card.appendChild(title); card.appendChild(body);
     if (skipped.length) {
       const tip = document.createElement('div');
-      tip.style.cssText = 'font-size:12px;opacity:0.75;';
+      tip.className = 'rc-tip';
       tip.textContent = '（沙盘暂无点位，已跳过：' + skipped.join('、') + '）';
       card.appendChild(tip);
     }
     const close = document.createElement('button');
     close.textContent = '✕ 清除路线';
-    close.style.cssText =
-      'margin-top:6px;background:none;border:1px solid #ffd76a;color:#ffd76a;' +
-      'border-radius:8px;padding:2px 12px;cursor:pointer;font-size:12px;';
+    close.className = 'rc-close';
     close.onclick = clearRoute;
     card.appendChild(close);
     document.body.appendChild(card);
