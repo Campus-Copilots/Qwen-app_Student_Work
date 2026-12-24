@@ -209,7 +209,7 @@ html,body{
 /* ---------- 左侧景点列表 ---------- */
 .spots{
   position:fixed; left:26px; top:130px; z-index:5;
-  width:196px;
+  width:210px;
   background:var(--card);
   border:1px solid var(--line);
   border-radius:var(--radius);
@@ -224,12 +224,20 @@ html,body{
 }
 .spots-hd b{ font-size:13px; letter-spacing:2px; }
 .spots-hd small{ font-size:11px; color:var(--ink-3); }
-.spots ul{ list-style:none; padding:6px; }
+.spots ul{
+  list-style:none; padding:8px;
+  overflow-y:auto; max-height:calc(100vh - 230px);
+  scrollbar-width:thin; scrollbar-color:var(--line-2) transparent;
+}
+.spots ul::-webkit-scrollbar{ width:6px; }
+.spots ul::-webkit-scrollbar-track{ background:transparent; }
+.spots ul::-webkit-scrollbar-thumb{ background:var(--line-2); border-radius:6px; }
+.spots ul::-webkit-scrollbar-thumb:hover{ background:var(--ink-3); }
 .spots li{
   position:relative;
-  display:flex; align-items:center; gap:9px;
-  padding:8px 10px;
-  border-radius:12px;
+  display:flex; align-items:center; gap:10px;
+  padding:9px 10px;
+  border-radius:13px;
   cursor:pointer;
   color:var(--ink);
   transition:background .16s ease, transform .16s ease, box-shadow .16s ease;
@@ -238,22 +246,20 @@ html,body{
 .spots li.on{ background:var(--gold-soft); box-shadow:inset 0 0 0 1px var(--line-2); }
 .spots li.on::before{
   content:""; position:absolute; left:2px; top:50%; transform:translateY(-50%);
-  width:3px; height:18px; border-radius:2px; background:var(--gold);
+  width:3px; height:20px; border-radius:2px; background:var(--gold);
 }
-.spots .no{
-  font-size:10.5px; color:var(--ink-3); font-variant-numeric:tabular-nums; width:18px; flex:none;
-}
+.spots .no{ display:none; }
 .spots .thumb{
-  width:34px; height:34px; flex:none; border-radius:10px; object-fit:cover;
+  width:40px; height:40px; flex:none; border-radius:12px; object-fit:cover;
   border:1px solid var(--line); background:var(--line-2);
 }
-.spots .thumb-ph{ display:grid; place-items:center; font-size:14px; font-weight:600; color:#fff; }
+.spots .thumb-ph{ display:grid; place-items:center; font-size:15px; font-weight:600; color:#fff; }
 .spots .meta{ flex:1; min-width:0; }
 .spots .nm-row{ display:flex; align-items:center; gap:6px; }
-.spots .nm{ font-size:13px; font-weight:600; color:var(--ink); white-space:nowrap; }
-.spots .tags{ display:inline-flex; gap:4px; flex:none; }
+.spots .nm{ font-size:13.5px; font-weight:600; color:var(--ink); white-space:nowrap; }
+.spots .tags{ display:inline-flex; gap:5px; flex:none; }
 .spots .sb{
-  display:block; margin-top:1px; font-size:10.5px; color:var(--ink-3);
+  display:block; margin-top:2px; font-size:11px; color:var(--ink-3);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .cat-main .thumb{ border-color:var(--gold); }
@@ -280,10 +286,15 @@ html,body{
 .tag-校园{ background:rgba(139,92,246,.13); color:#8b5cf6; }
 .tag-室内{ background:var(--line-2); color:var(--ink-2); }
 
-/* 分类筛选 chips */
-.chips{ display:flex; flex-wrap:wrap; gap:5px; padding:9px 10px 6px; border-bottom:1px solid var(--line-2); }
+/* 分类筛选 chips：单行横滑，不折行 */
+.chips{
+  display:flex; flex-wrap:nowrap; gap:6px; padding:10px 12px 8px;
+  border-bottom:1px solid var(--line-2);
+  overflow-x:auto; scrollbar-width:none;
+}
+.chips::-webkit-scrollbar{ display:none; }
 .chip{
-  font-size:10.5px; line-height:1; padding:4px 10px; border-radius:999px;
+  flex:none; font-size:10.5px; line-height:1; padding:5px 11px; border-radius:999px;
   border:1px solid var(--line); background:var(--line-2); color:var(--ink-2);
   cursor:pointer; transition:background .15s ease, color .15s ease, border-color .15s ease;
 }
@@ -578,16 +589,18 @@ html,body{
 
 /* 左侧列表里的分组标题 */
 .spots li.spot-div{
-  padding: 10px 10px 4px;
+  padding:14px 10px 6px;
   cursor: default;
   background: none;
   pointer-events: none;
 }
 .spots li.spot-div span{
-  font-size: 10.5px;
-  letter-spacing: 1px;
-  color: var(--ink-2);
+  display:flex; align-items:center; gap:8px;
+  font-size:10.5px;
+  letter-spacing:1.5px;
+  color: var(--ink-3);
 }
+.spots li.spot-div span::before{ content:""; width:14px; height:1px; background:var(--line-2); }
 .spots li.spot-div::before{ display: none; }
 .spots li.is-simple .nm{ font-weight: 500; color: var(--ink-2); }
 

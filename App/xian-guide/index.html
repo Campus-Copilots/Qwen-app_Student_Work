@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>长安沙盘 · 大学生西安游览指南</title>
 <link rel="icon" type="image/png" href="Campus_Copilot.png">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 
 <body>
@@ -321,7 +321,7 @@ ALL_SPOTS.forEach((d, i) => {
   const thumb = d.photo
     ? '<img class="thumb" src="' + d.photo + '" alt="" loading="lazy" onerror="imgFallback(this,\'' + safeName + '\')">'
     : '<span class="thumb thumb-ph">' + d.name.charAt(0) + '</span>';
-  const tagsHtml = tags.map((t) => '<i class="tag tag-' + t + '">' + t + '</i>').join('');
+  const tagsHtml = tags.slice(0, 2).map((t) => '<i class="tag tag-' + t + '">' + t + '</i>').join('');
   li.innerHTML = '<span class="no">' + no + '</span>' + thumb +
     '<span class="meta"><span class="nm-row"><b class="nm">' + d.name + '</b><span class="tags">' + tagsHtml + '</span></span>' +
     '<span class="sb">' + (d.sub || '') + '</span></span>';
