@@ -2405,8 +2405,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
           return;
         }
         const far = camera.position.distanceTo(new THREE.Vector3(o.x, 0, o.z));
-        // 远看只保留 5 个主景点 + 西北大学，简模标签拉近后才出现，画面干净
-        if (o.simple && !o.campus && far > 225 && active !== o.id) {
+        // 全景下所有点位标签都保留；距离阈值放到 1000，只有用户把镜头拉到极远才收敛，避免画面过挤
+        if (o.simple && !o.campus && far > 1000 && active !== o.id) {
           el.style.opacity = '0';
           return;
         }
@@ -2414,26 +2414,21 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
         tmpV.set(o.x, ly, o.z).project(camera);
         const sx = (tmpV.x * 0.5 + 0.5) * W();
         let sy = (-tmpV.y * 0.5 + 0.5) * H();
-        if (tmpV.z >= 1 || sx < 12 || sx > W() - 12 || sy < 30 || sy > H() - 14) {
+        if (tmpV.z >= 1 || sx < 12 || sx > W() - 12 || sy < 14 || sy > H() - 14) {
           el.style.opacity = '0';
           return;
         }
         const hw = (el.offsetWidth || 80) * 0.5;
         let sxFinal = sx;
-        // 避免标签压在左侧列表卡片或左下天气卡上：贴近左栏边缘的主标签向右轻推
-        if (!o.simple || o.campus) {
-          if (sxFinal - hw < 230 && sy > 64 && sy < H() - 40) sxFinal = 230 + hw;
-          if (sxFinal - hw < 186 && sy > H() - 132) sy = H() - 136;
-        } else if (sxFinal - hw < 226 && sy > 64 && sy < H() - 40) {
-          el.style.opacity = '0';
-          return;
-        }
+        // 避免标签压在左侧列表卡片或天气卡上：贴近左栏边缘的标签向右轻推（简模不再直接隐藏）
+        if (sxFinal - hw < 230 && sy > 64 && sy < H() - 40) sxFinal = 230 + hw;
+        if (sxFinal - hw < 186 && sy > H() - 132) sy = H() - 136;
         for (let k = 0; k < 10; k++) {
           const hit = placed.find((q) => Math.abs(q.x - sxFinal) < (q.hw + hw + 10) && Math.abs(q.y - sy) < 27);
           if (!hit) break;
           sy = hit.y - 27;
         }
-        if (sy < 30 || sxFinal + hw > W() - 6) {
+        if (sy < 14 || sxFinal + hw > W() - 6) {
           el.style.opacity = '0';
           return;
         }
