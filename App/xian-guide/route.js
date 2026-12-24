@@ -90,6 +90,7 @@ const SPOT_METRO = {
   mixc: '电视塔', xiaoyanta: '南稍门', chenghuang: '广济街', yongningmen: '永宁门',
   furongyuan: '大唐芙蓉园', qinglongsi: '青龙寺', xingshansi: '吉祥村',
   qujiangchi: '曲江池西', yongxingfang: '大差市',
+  guangrensi: '尚武门', daminggong: '安远门', xingqinggong: '和平门',
 };
 
 // 线网邻接表（同线相邻站相连，同名站天然换乘）
