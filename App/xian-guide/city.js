@@ -1326,6 +1326,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   onStatus('正在铺街区方柱与灯带…');
   // 夜景楼体：冷灰蓝剪影，不自发光，暖灯火只留给景点与路灯
   const bldgMat = makeMat({ day: 0xffffff, night: 0x38414d }, { rough: 0.92, glow: 0, emissiveColor: 0xffb765 });
+  const glassMat = makeMat({ day: 0xc3d3dc, night: 0x4a5e74 }, { rough: 0.32, metal: 0.22 });
   const padMat = makeMat(C.blockPad, { rough: 1 });
   const boxes = [];
   const pads = [];
@@ -1423,7 +1424,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
           }
         }
         courtyardTrees.push([cellX, cellZ]);
-      } else if (blobNoise(xi * 0.42, zi * 0.42) > 0.70) {
+      } else if (blobNoise(xi * 0.42, zi * 0.42) > 0.64) {
         // 明城外留白：约三成以上街区不盖楼，改成公园绿地（草坪 + 成簇树，部分带小水塘）。
         // 整片底板不再被楼塞满，远看有疏有密，接近南京那类干净沙盘的观感。
         const gw = spanX * 0.97, gd = spanZ * 0.97;
@@ -1454,14 +1455,15 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
         }
       } else {
         const tRoll = rnd();
-        const tpl = tRoll < 0.34 ? 'slabs' : (tRoll < 0.64 ? 'ring' : 'towers');
+        const tpl = tRoll < 0.26 ? 'slabs' : (tRoll < 0.52 ? 'ring' : 'towers');
         const nearMixc = Math.hypot(cellX - mixcClear.x, cellZ - mixcClear.z) < 16;
         const nearXiaozhai = Math.hypot(cellX - zx0, cellZ - (zz0 - 3.5 * pitch)) < 14;
-        // 楼高按"片区"起伏：同一片里高度接近、片区之间拉开档次，天际线才有层次
+        // 楼高按"片区"起伏：核心商圈成簇拔高，外围渐低，形成有层次的天际线
         const hZone = blobNoise(xi * 0.21 + 7.7, zi * 0.21 + 3.1);
-        const bhBase = (nearMixc || nearXiaozhai)
-          ? rr(2.2, 4.0)
-          : 0.85 + hZone * 2.2 + rr(-0.12, 0.12);
+        const nearCore = nearMixc || nearXiaozhai;
+        const bhBase = nearCore
+          ? rr(3.0, 5.2)
+          : 1.0 + hZone * 2.8 + rr(-0.12, 0.12);
 
         if (tpl === 'slabs') {
           // 条式板楼 2 排（体量更厚实、数量更少），中间留一条绿化带
@@ -1495,7 +1497,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
           courtyardTrees.push([cellX - 0.8, cellZ], [cellX + 0.8, cellZ]);
         } else {
           // 组团高层：大块多放一栋，留大面积广场/绿地
-          const tCount = spanX > 14 || spanZ > 14 ? 3 : 2;
+          const tCount = spanX > 14 || spanZ > 14 ? 4 : 3;
           const spots = [[-1, -1], [1, -1], [1, 1], [-1, 1]].sort(() => rnd() - 0.5).slice(0, tCount);
           spots.forEach(([sx, sz]) => {
             const w = rr(2.4, 3.8), d = rr(2.4, 3.8);
@@ -1546,13 +1548,16 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     world.add(flatEllipse(pd.x, pd.z, pd.rx, pd.rz, waterMat, 0.128, 0.06, 400 + i));
   });
 
-  const bldgInst = new THREE.InstancedMesh(boxGeo, bldgMat, boxes.length);
+  const normalBoxes = []; const glassBoxes = [];
+  boxes.forEach((b) => { (b.h > 1.6 ? glassBoxes : normalBoxes).push(b); });
+  const bldgInst = new THREE.InstancedMesh(boxGeo, bldgMat, normalBoxes.length);
+  const glassInst = new THREE.InstancedMesh(boxGeo, glassMat, glassBoxes.length);
   const cTint = new THREE.Color();
   const frameList = [];
   const fGeo = makeFrameGeo();
   const qYaw = new THREE.Quaternion();
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
-  boxes.forEach((b, idx) => {
+  normalBoxes.forEach((b, idx) => {
     vPos.set(b.x, b.y0 || 0.095, b.z);
     vScl.set(b.w, b.h, b.d);
     qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
@@ -1570,11 +1575,29 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
       frameList.push({ x: b.x, z: b.z, w: b.w * 1.01, d: b.d * 1.01, y: (b.y0 || 0.095) + b.h + 0.02, yaw: b.yaw || 0 });
     }
   });
+  glassBoxes.forEach((b, idx) => {
+    vPos.set(b.x, b.y0 || 0.095, b.z);
+    vScl.set(b.w, b.h, b.d);
+    qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
+    m4.compose(vPos, qYaw, vScl);
+    glassInst.setMatrixAt(idx, m4);
+    const gt = 0.82 + ((idx * 47) % 19) / 19 * 0.15;
+    cTint.setRGB(gt * 0.93, gt * 0.98, gt);                        // 冷蓝灰玻璃
+    glassInst.setColorAt(idx, cTint);
+    if (b.h > 1.05 && ((idx * 97) % 100) < 34) {
+      frameList.push({ x: b.x, z: b.z, w: b.w * 1.01, d: b.d * 1.01, y: (b.y0 || 0.095) + b.h + 0.02, yaw: b.yaw || 0 });
+    }
+  });
   bldgInst.instanceMatrix.needsUpdate = true;
   if (bldgInst.instanceColor) bldgInst.instanceColor.needsUpdate = true;
+  glassInst.instanceMatrix.needsUpdate = true;
+  if (glassInst.instanceColor) glassInst.instanceColor.needsUpdate = true;
   bldgInst.castShadow = true;
   bldgInst.receiveShadow = true;
+  glassInst.castShadow = true;
+  glassInst.receiveShadow = true;
   world.add(bldgInst);
+  world.add(glassInst);
 
   /* ---------- 屋顶色块：统一暖灰米色系，避免整片城市杂色跳脱 ---------- */
   const roofPalette = [0xb7b0a0, 0xc3bba7, 0xaaa390, 0xccc4b1, 0x9c9889];
@@ -1597,10 +1620,10 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   /* ---------- 楼体细节：基座勒脚 / 玻璃窗带 / 屋顶设备箱 ---------- */
   const plinthMat = makeMat({ day: 0xdad3c2, night: 0x7b7768 }, { rough: 0.92 });
-  const bandMat = makeMat({ day: 0x93a6b2, night: 0x3a352c }, { rough: 0.4, glow: 0.5, emissiveColor: 0xffc98a });
+  const bandMat = makeMat({ day: 0x93a6b2, night: 0x3a352c }, { rough: 0.4, glow: 0.85, emissiveColor: 0xffc98a });
   const gearMat = makeMat({ day: 0xcbc5b6, night: 0x63615a }, { rough: 0.9 });
   const plinthList = boxes.filter((b) => b.h > 0.45);
-  const bandList = boxes.filter((b, i) => b.h > 1.25 && ((i * 37) % 100) < 85);
+  const bandList = boxes.filter((b, i) => b.h > 1.0 && ((i * 37) % 100) < 90);
   const gearList = boxes.filter((b, i) => b.h > 0.85 && ((i * 71) % 100) < 26);
   const plinthInst = new THREE.InstancedMesh(boxGeo, plinthMat, Math.max(1, plinthList.length));
   plinthList.forEach((b, i) => {
