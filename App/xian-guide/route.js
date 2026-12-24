@@ -217,6 +217,35 @@ function makeLabel(text) {
   return sp;
 }
 
+/* 地铁线路标签：线路色底 + 线路名，挂在对应换乘段上方 */
+function makeLineLabel(name, color) {
+  const font = 'bold 38px "Microsoft YaHei", sans-serif';
+  const cv = document.createElement('canvas');
+  let ctx = cv.getContext('2d');
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(name).width) + 42;
+  const h = 70;
+  cv.width = w; cv.height = h;
+  const c = cv.getContext('2d');
+  const r = 15;
+  c.beginPath();
+  c.moveTo(r, 4); c.lineTo(w - r, 4); c.arcTo(w - 4, 4, w - 4, r, r);
+  c.lineTo(w - 4, h - r); c.arcTo(w - 4, h, w - r, h, r);
+  c.lineTo(r, h); c.arcTo(4, h, 4, h - r, r); c.lineTo(4, r); c.arcTo(4, 4, r, 4, r);
+  c.closePath();
+  const hex = '#' + color.toString(16).padStart(6, '0');
+  c.fillStyle = hex; c.fill();
+  c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.92)'; c.stroke();
+  c.font = font; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(name, w / 2, h / 2 + 1);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(w / 70 * 4.3, 4.3, 1);
+  sp.renderOrder = 999;
+  return sp;
+}
+
 /* 沿路线行走的导览小人（基础几何体拼装，脚底为组原点） */
 function buildGuide() {
   const g = new THREE.Group();
@@ -376,6 +405,19 @@ export function initRoute(sb) {
       label.position.set(pts[i].x, pts[i].y + 5.6, pts[i].z);
       group.add(label);
     });
+
+    /* 地铁线路标注：每段地铁在其中点上方挂线路号 */
+    for (let i = 0; i < spots.length - 1; i++) {
+      const leg = metroLeg(spots[i].id, spots[i + 1].id);
+      if (leg.type !== 'ride') continue;
+      leg.segments.forEach((seg) => {
+        const a = stationMap.get(seg.from), b = stationMap.get(seg.to);
+        if (!a || !b) return;
+        const lab = makeLineLabel(seg.line.name, seg.line.color);
+        lab.position.set((a.x + b.x) / 2, 4.9, (a.z + b.z) / 2);
+        group.add(lab);
+      });
+    }
 
     /* 导览轨：外发光管 + 亮金内核 */
     if (pts.length >= 2) {
