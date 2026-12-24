@@ -278,7 +278,7 @@ html,body{
 .tag-夜景{ background:rgba(127,159,196,.13); color:#7f9fc4; }
 .tag-必去{ background:var(--gold-soft); color:var(--gold); }
 .tag-历史{ background:rgba(184,64,47,.12); color:var(--accent); }
-.tag-美食{ background:rgba(240,163,30,.16); color:#d98a17; }
+.tag-美食{ background:rgba(201,171,114,.16); color:#c9ab72; }
 .tag-寺庙{ background:rgba(157,146,198,.13); color:#9d92c6; }
 .tag-园林{ background:rgba(47,125,84,.14); color:var(--jade); }
 .tag-温泉{ background:rgba(201,150,116,.15); color:#c99674; }
@@ -581,7 +581,7 @@ html,body{
 }
 .metro-legend .ml-foot b{
   display: inline-block; width: 9px; height: 9px; border-radius: 50%;
-  background: #fff; border: 2.5px solid #e23b3b; box-sizing: border-box;
+  background: var(--card-solid); border: 2.5px solid #b8402f; box-sizing: border-box;
 }
 @media (max-width: 980px){
   .metro-legend{ display: none; }
