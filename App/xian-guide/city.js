@@ -28,8 +28,11 @@ import {
   buildGulou, buildShuyuanmen, buildGuangrensi, buildXiaoyanta,
   buildChenghuang, buildQingzhensi, buildTvTower, buildCampus,
   buildNorthStation, buildRailStation, buildAirport,
+  buildYongningmen, buildDaminggong, buildFurongyuan, buildYongxingfang,
+  buildXingshansi, buildQinglongsi, buildXingqinggong, buildQujiangchi,
+  buildHuiminjie, buildBingmayong, buildHuaqingchi,
   bx, roofPyramid,
-} from './build.js?v=11';
+} from './build.js?v=12';
 
 export const U = 50;        // 1 沙盘单位 = 50 米（水平）
 export const EXAG = 12;
@@ -54,6 +57,17 @@ export const GEO = {
   xb:         [34.27600, 108.93500],   // 西安北站（北郊示意位）
   rail:       [34.27000, 108.99500],   // 西安火车站（东北示意位）
   airport:    [34.27200, 108.88800],   // 西安咸阳国际机场（西北示意位）
+  yongningmen:[34.25430, 108.94200],   // 永宁门（明城墙正南门）
+  daminggong: [34.28050, 108.96200],   // 大明宫国家遗址公园（北郊示意位）
+  furongyuan: [34.21650, 108.97180],   // 大唐芙蓉园（曲江）
+  yongxingfang:[34.26220, 108.96550],  // 永兴坊（中山门内）
+  xingshansi: [34.22350, 108.94100],   // 大兴善寺（小寨）
+  qinglongsi: [34.22450, 108.98250],   // 青龙寺（铁炉庙）
+  xingqinggong:[34.24700, 108.97250],  // 兴庆宫公园
+  qujiangchi: [34.20750, 108.97750],   // 曲江遗址公园
+  huiminjie:  [34.26190, 108.94000],   // 回民街（北院门）
+  bingmayong: [34.21000, 108.99800],   // 秦始皇兵马俑（临潼东示意位）
+  huaqingchi: [34.23500, 108.99900],   // 华清宫（临潼东示意位）
 };
 
 const WALL = { south: 34.2490, north: 34.2732, west: 108.9228, east: 108.9675 };
@@ -84,6 +98,28 @@ export const EXTRA_SPOTS = [
     note: '陇海、侯西等普速列车主要停靠站，离明城墙东北角不远，地铁 4 号线可达。沙盘放在东北示意位，非真实比例。' },
   { id: 'airport', name: '咸阳国际机场', sub: '航空枢纽 · 西北远郊', simple: true,
     note: '西安咸阳国际机场 T2/T3 航站楼，机场城际线连接北站与市区，航班进出西安的门户。实际在咸阳方向远郊，沙盘放在西北角示意位，非真实比例。' },
+  { id: 'yongningmen', name: '永宁门', sub: '明城墙 · 正南门', simple: true,
+    note: '西安明城墙的正南门，也是现存最完整的城门，有箭楼、瓮城和吊桥，夜间灯光与城墙灯会很出片，是登城墙散步的热门起点。' },
+  { id: 'daminggong', name: '大明宫遗址', sub: '北郊 · 唐代宫殿遗址', simple: true,
+    note: '盛唐大明宫的国家遗址公园，含元殿、丹凤门等仅存殿基夯土遗址，园内有复原沙盘和遗址博物馆，适合傍晚散步看城景。' },
+  { id: 'furongyuan', name: '大唐芙蓉园', sub: '曲江 · 仿唐园林', simple: true,
+    note: '在唐代曲江芙蓉园旧址上复原的大型仿唐园林，紫云楼、湖景与夜间灯光演出是看点，和大雁塔、不夜城同在曲江片区可串联。' },
+  { id: 'yongxingfang', name: '永兴坊', sub: '城东 · 美食坊市', simple: true,
+    note: '中山门里的仿唐美食坊市，陕西各地小吃一条街，"摔碗酒"和各地市县区特色档口很出名，适合晚上来吃逛。' },
+  { id: 'xingshansi', name: '大兴善寺', sub: '小寨 · 唐代古刹', simple: true,
+    note: '始建于西晋、兴盛于唐的密宗祖庭，就在小寨闹市区里，香火很旺，素斋和院落幽静，距陕西历史博物馆不远。' },
+  { id: 'qinglongsi', name: '青龙寺', sub: '铁炉庙 · 密宗祖庭', simple: true,
+    note: '唐代密宗寺院，日本空海和尚曾在此学法，春天的樱花和庭院很有名，寺内有空海纪念堂，位于城东南乐游原上。' },
+  { id: 'xingqinggong', name: '兴庆宫公园', sub: '城东 · 唐兴庆宫苑', simple: true,
+    note: '在唐长安兴庆宫旧址上建成的城市公园，湖面开阔，有沉香亭、花萼相辉楼等复原建筑，是本地人休闲划船的老公园。' },
+  { id: 'qujiangchi', name: '曲江遗址公园', sub: '东南 · 曲江水面', simple: true,
+    note: '曲江池遗址公园，沿曲江水面形成的开放式生态园林，环湖步道、亭台和夜景灯光免费开放，紧挨着大唐芙蓉园南侧。' },
+  { id: 'huiminjie', name: '回民街', sub: '回坊 · 美食步行街', simple: true,
+    note: '鼓楼北侧的北回坊片区，西安最知名的美食步行街：羊肉泡馍、肉夹馍、甑糕、镜糕、酸梅汤扎堆，傍晚后人最多，注意错峰。' },
+  { id: 'bingmayong', name: '秦始皇兵马俑', sub: '临潼 · 世界文化遗产', simple: true,
+    note: '秦始皇陵陪葬俑坑，世界第八大奇迹，一、二、三号坑出土的陶俑军阵是西安最硬核的景点。实际在临潼区东约 30 公里，沙盘放在东边缘示意位，非真实比例。' },
+  { id: 'huaqingchi', name: '华清宫', sub: '临潼 · 温泉行宫', simple: true,
+    note: '骊山脚下的唐代温泉行宫，唐玄宗与杨贵妃的故事发生地，有温泉汤池遗址和《长恨歌》夜间演出，与兵马俑同在临潼一线。沙盘放在东边缘示意位，非真实比例。' },
 ];
 
 /* ============================ 1. 配色（日 / 夜） ============================ */
@@ -1984,6 +2020,17 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     xb:         { m: () => buildNorthStation(makeMat, C), icon: 7.0, hx: 5.5 },
     rail:       { m: () => buildRailStation(makeMat, C),  icon: 6.0, hx: 5.8 },
     airport:    { m: () => buildAirport(makeMat, C),      icon: 7.0, hx: 5.8 },
+    yongningmen:{ m: () => buildYongningmen(makeMat, C),  icon: 6.5, hx: 5.5 },
+    daminggong: { m: () => buildDaminggong(makeMat, C),    icon: 6.0, hx: 4.5 },
+    furongyuan: { m: () => buildFurongyuan(makeMat, C),   icon: 6.5, hx: 4.5 },
+    yongxingfang:{ m: () => buildYongxingfang(makeMat, C), icon: 5.5, hx: 4.5 },
+    xingshansi: { m: () => buildXingshansi(makeMat, C),   icon: 4.5, hx: 5.0 },
+    qinglongsi: { m: () => buildQinglongsi(makeMat, C),    icon: 4.5, hx: 5.5 },
+    xingqinggong:{ m: () => buildXingqinggong(makeMat, C), icon: 6.5, hx: 4.5 },
+    qujiangchi: { m: () => buildQujiangchi(makeMat, C),   icon: 7.0, hx: 3.5 },
+    huiminjie:  { m: () => buildHuiminjie(makeMat, C),    icon: 5.5, hx: 4.5 },
+    bingmayong: { m: () => buildBingmayong(makeMat, C),    icon: 6.0, hx: 3.0 },
+    huaqingchi: { m: () => buildHuaqingchi(makeMat, C),   icon: 6.0, hx: 5.0 },
   };
   Object.entries(simpleSpec).forEach(([id, s]) => {
     const g = s.m();

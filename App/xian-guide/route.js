@@ -4,7 +4,7 @@
 // 智能行程规划（planner_ui.py）生成行程后会自动给出带路线参数的链接。
 import * as THREE from 'three';
 import { LANDMARKS } from './data.js?v=7';
-import { EXTRA_SPOTS } from './city.js?v=40';
+import { EXTRA_SPOTS } from './city.js?v=41';
 
 /* 规划/口语里常见的叫法 -> 沙盘景点 id */
 const ALIASES = [
@@ -23,6 +23,17 @@ const ALIASES = [
   ['xb', ['西安北站', '北站', '北客站', '高铁站']],
   ['rail', ['西安火车站', '火车站', '老火车站', '东站']],
   ['airport', ['咸阳机场', '西安咸阳机场', '咸阳国际机场', '国际机场', '机场']],
+  ['yongningmen', ['永宁门', '南门', '南门城墙']],
+  ['daminggong', ['大明宫', '大明宫遗址', '大明宫国家遗址公园']],
+  ['furongyuan', ['大唐芙蓉园', '芙蓉园']],
+  ['yongxingfang', ['永兴坊']],
+  ['xingshansi', ['大兴善寺', '兴善寺']],
+  ['qinglongsi', ['青龙寺']],
+  ['xingqinggong', ['兴庆宫', '兴庆宫公园']],
+  ['qujiangchi', ['曲江池', '曲江遗址公园', '曲江']],
+  ['huiminjie', ['回民街', '北院门', '回坊']],
+  ['bingmayong', ['兵马俑', '秦始皇兵马俑', '秦始皇帝陵']],
+  ['huaqingchi', ['华清宫', '华清池', '骊山']],
 ];
 
 function resolveSpot(query) {

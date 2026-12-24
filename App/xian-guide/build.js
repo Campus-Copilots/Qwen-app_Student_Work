@@ -509,3 +509,186 @@ export function buildAirport(mt, C) {
   for (let i = -6; i <= 6; i++) bx(g, 1.6, 0.02, 0.25, mt(C.plaza), i * 2.2, 0.11, -6.5);
   return g;
 }
+
+/* 永宁门（南门）：两侧城墙 + 台基 + 双重门楼 */
+export function buildYongningmen(mt, C) {
+  const g = new THREE.Group();
+  const stone = mt(C.stone2), red = mt(C.red), tile = mt(C.tileGrey);
+  const wood = mt(C.wood), warm = mt(C.glowWarm, { glow: 1.0 });
+  bx(g, 34, 3, 2, stone, 0, 1.5, 0);                                 // 两侧城墙段
+  bx(g, 12, 4, 9, stone, 0, 2, 0);                                  // 城门台基
+  bx(g, 4, 2.4, 0.3, mt(C.signDark), 0, 1.6, 4.55);                  // 门洞暗部
+  bx(g, 7, 3.2, 6, red, 0, 5.6, 0);                                 // 一层门楼
+  roofPyramid(g, 10, 2.6, 8, tile, 0, 7.2, 0);                      // 一重檐
+  bx(g, 4.6, 2.2, 4, red, 0, 9.3, 0);                               // 二层门楼
+  roofPyramid(g, 7, 2.2, 6, tile, 0, 10.4, 0);                      // 二重檐
+  bx(g, 0.7, 3.2, 0.7, wood, -3.2, 5.6, 3.1); bx(g, 0.7, 3.2, 0.7, wood, 3.2, 5.6, 3.1);
+  bx(g, 3.2, 1.6, 0.3, warm, 0, 5.6, 3.1);
+  return g;
+}
+
+/* 大明宫遗址：两层殿基台 + 残存宫门 + 角楼台 */
+export function buildDaminggong(mt, C) {
+  const g = new THREE.Group();
+  const stone = mt(C.stone2), white = mt(C.white), tile = mt(C.tileGrey);
+  bx(g, 22, 0.8, 16, mt(C.plaza), 0, 0.4, 0);                       // 前广场
+  bx(g, 18, 0.9, 13, stone, 0, 1.25, 0);                            // 下层殿基
+  bx(g, 14, 0.9, 10, stone, 0, 2.15, 0);                            // 上层殿基
+  bx(g, 8, 2.6, 5, white, 0, 3.9, 0);                               // 残存宫门
+  roofPyramid(g, 10, 2.0, 7, tile, 0, 5.2, 0);
+  [[-8.5, -5.5], [8.5, -5.5], [-8.5, 5.5], [8.5, 5.5]].forEach(([x, z]) =>
+    bx(g, 2.2, 1.4, 2.2, stone, x, 3.2, z));                        // 四角角楼台
+  return g;
+}
+
+/* 大唐芙蓉园：主殿 + 湖面 + 侧亭 */
+export function buildFurongyuan(mt, C) {
+  const g = new THREE.Group();
+  const white = mt(C.white), tile = mt(C.tileGreen), wood = mt(C.wood);
+  const water = mt(C.water), stone = mt(C.stone2), warm = mt(C.glowWarm, { glow: 0.9 });
+  bx(g, 20, 0.12, 13, water, 0, 0.06, 0);                           // 湖面
+  bx(g, 12, 0.5, 2, stone, 0, 0.25, 3.5);                            // 湖岸步道
+  bx(g, 9, 3.6, 6, white, 0, 2.1, 3.5);                             // 主殿
+  roofPyramid(g, 12, 2.6, 8, tile, 0, 3.9, 3.5);
+  bx(g, 5, 2, 0.3, warm, 0, 2.2, 6.55);
+  bx(g, 3, 2.6, 3, wood, -7, 1.5, -2);                              // 侧亭
+  roofPyramid(g, 4.4, 1.6, 4.4, tile, -7, 2.8, -2);
+  return g;
+}
+
+/* 永兴坊：牌坊门 + 两排仿唐排面 */
+export function buildYongxingfang(mt, C) {
+  const g = new THREE.Group();
+  const wood = mt(C.wood), white = mt(C.white), tile = mt(C.tileRed);
+  const warm = mt(C.glowWarm, { glow: 1.0 }), stone = mt(C.stone2);
+  bx(g, 16, 0.12, 14, stone, 0, 0.06, 0);                          // 坊内地坪
+  // 牌坊
+  bx(g, 0.8, 4.2, 0.8, wood, -3.4, 2.1, 6); bx(g, 0.8, 4.2, 0.8, wood, 3.4, 2.1, 6);
+  bx(g, 8, 0.8, 1, wood, 0, 4.0, 6);
+  roofPyramid(g, 9, 1.4, 2.2, tile, 0, 4.4, 6);
+  // 两排排面
+  [-5.5, 5.5].forEach((x) => {
+    bx(g, 3.2, 3.2, 10, white, x, 1.6, -1);
+    roofPyramid(g, 3.8, 1.6, 11, tile, x, 3.2, -1);
+    bx(g, 2.4, 1.4, 0.25, warm, x, 1.8, 4.05);
+    bx(g, 2.4, 1.4, 0.25, warm, x, 1.8, -6.05);
+  });
+  return g;
+}
+
+/* 大兴善寺：山门 + 大殿 + 两侧配殿 */
+export function buildXingshansi(mt, C) {
+  const g = new THREE.Group();
+  const red = mt(C.red), white = mt(C.white), tile = mt(C.tileGrey);
+  const wood = mt(C.wood), warm = mt(C.glowWarm, { glow: 1.0 });
+  bx(g, 16, 0.6, 14, mt(C.plaza), 0, 0.3, 0);                       // 寺院地坪
+  bx(g, 5, 2.6, 3, red, 0, 1.9, 5);                                 // 山门
+  roofPyramid(g, 6.6, 1.6, 4.2, tile, 0, 3.2, 5);
+  bx(g, 10, 4.4, 7, white, 0, 2.6, 0);                              // 大殿
+  roofPyramid(g, 13, 2.6, 9, tile, 0, 4.8, 0);
+  bx(g, 6, 2, 0.3, warm, 0, 2.6, 3.55);
+  [-7, 7].forEach((x) => { bx(g, 4, 3, 5, white, x, 1.8, 0); roofPyramid(g, 5, 1.6, 6, tile, x, 3.3, 0); });
+  bx(g, 0.7, 2.6, 0.7, wood, -3.4, 1.9, 5); bx(g, 0.7, 2.6, 0.7, wood, 3.4, 1.9, 5);
+  return g;
+}
+
+/* 青龙寺：大殿 + 密檐小塔 + 配殿 */
+export function buildQinglongsi(mt, C) {
+  const g = new THREE.Group();
+  const white = mt(C.white), tile = mt(C.tileGrey), stone = mt(C.stone2);
+  const wood = mt(C.wood), warm = mt(C.glowWarm, { glow: 0.9 });
+  bx(g, 16, 0.6, 14, mt(C.plaza), 0, 0.3, 0);
+  bx(g, 9, 4, 7, white, 0, 2.4, 0);                                 // 大殿
+  roofPyramid(g, 11, 2.4, 9, tile, 0, 4.4, 0);
+  bx(g, 5, 2, 0.3, warm, 0, 2.4, 3.55);
+  bx(g, 4, 3, 5, white, -6, 1.8, 0); roofPyramid(g, 5, 1.6, 6, tile, -6, 3.3, 0);
+  // 密檐小塔（多层叠涩）
+  let y = 0.6;
+  for (let i = 0; i < 5; i++) {
+    const w = 3 - i * 0.35;
+    bx(g, w, 0.8, w, stone, 6, y + 0.4, 0);
+    bx(g, w + 0.3, 0.18, w + 0.3, tile, 6, y + 0.85, 0);
+    y += 0.85;
+  }
+  const fin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.2, 8), mt(C.gold));
+  fin.position.set(6, y + 0.6, 0); fin.castShadow = true; g.add(fin);
+  return g;
+}
+
+/* 兴庆宫公园：湖面 + 主殿 + 湖岸亭 */
+export function buildXingqinggong(mt, C) {
+  const g = new THREE.Group();
+  const water = mt(C.water), white = mt(C.white), tile = mt(C.tileGreen);
+  const wood = mt(C.wood), stone = mt(C.stone2);
+  bx(g, 20, 0.12, 13, water, 0, 0.06, 0);                            // 兴庆湖
+  bx(g, 11, 3.2, 5, white, 0, 1.9, 4);                              // 临湖主殿
+  roofPyramid(g, 13, 2.4, 7, tile, 0, 3.5, 4);
+  bx(g, 3.4, 2.4, 3.4, wood, -7, 1.4, -2);                          // 湖岸亭
+  roofPyramid(g, 4.6, 1.6, 4.6, tile, -7, 2.6, -2);
+  bx(g, 6, 0.4, 1.6, stone, 5, 0.2, -3);                            // 曲岸步道
+  return g;
+}
+
+/* 曲江池遗址公园：大面积水面 + 湖心亭 */
+export function buildQujiangchi(mt, C) {
+  const g = new THREE.Group();
+  const water = mt(C.water), wood = mt(C.wood), gold = mt(C.gold);
+  const stone = mt(C.stone2), grass = mt(C.grassDeep);
+  bx(g, 22, 0.12, 14, water, 0, 0.06, 0);                            // 曲江水面
+  bx(g, 8, 0.5, 3, stone, 0, 0.25, -4);                             // 湖岸
+  bx(g, 3.6, 2.6, 3.6, wood, 0, 1.6, -4);                            // 岸边亭
+  roofPyramid(g, 5, 1.8, 5, gold, 0, 2.9, -4);
+  bx(g, 5, 0.3, 2, grass, 7, 0.15, 3);                              // 湖心小岛
+  return g;
+}
+
+/* 回民街（北院门）：牌坊 + 两排小吃排面 + 灯笼 */
+export function buildHuiminjie(mt, C) {
+  const g = new THREE.Group();
+  const wood = mt(C.wood), white = mt(C.white), tile = mt(C.tileGrey);
+  const warm = mt(C.glowWarm, { glow: 1.1 }), lantern = mt(C.lantern, { glow: 0.9 });
+  bx(g, 16, 0.12, 14, mt(C.plaza), 0, 0.06, 0);
+  bx(g, 0.8, 4, 0.8, wood, -3.2, 2, 6); bx(g, 0.8, 4, 0.8, wood, 3.2, 2, 6);
+  bx(g, 7.6, 0.8, 1, wood, 0, 3.8, 6);
+  roofPyramid(g, 9, 1.4, 2.2, tile, 0, 4.2, 6);
+  [-5.5, 5.5].forEach((x) => {
+    bx(g, 3.2, 3.2, 11, white, x, 1.6, -1);
+    roofPyramid(g, 3.8, 1.6, 12, tile, x, 3.2, -1);
+    bx(g, 2.4, 1.5, 0.25, warm, x, 1.8, 4.55);
+    [-4, 0, 4].forEach((z) => bx(g, 0.7, 0.7, 0.7, lantern, x, 3.4, z)); // 沿街灯笼
+  });
+  return g;
+}
+
+/* 秦始皇兵马俑：坑体 + 俑阵 + 步道 */
+export function buildBingmayong(mt, C) {
+  const g = new THREE.Group();
+  const stone = mt(C.stone2), pit = mt(C.signDark);
+  const figure = mt(C.stone), warm = mt(C.glowWarm, { glow: 0.6 });
+  bx(g, 20, 0.15, 16, stone, 0, 0.075, 0);                           // 坑台
+  bx(g, 17, 0.1, 13, pit, 0, 0.2, 0);                                // 坑底
+  // 俑阵：两排俑方块
+  for (let r = -2; r <= 2; r++) {
+    for (let c = -3; c <= 3; c++) {
+      bx(g, 0.7, 1.1, 0.7, figure, c * 1.6, 0.75, r * 2.0);
+    }
+  }
+  bx(g, 20, 0.3, 1.6, mt(C.plaza), 0, 0.15, 8);                      // 参观步道
+  return g;
+}
+
+/* 华清宫：高台行宫 + 主殿 + 侧亭 + 温泉池 */
+export function buildHuaqingchi(mt, C) {
+  const g = new THREE.Group();
+  const stone = mt(C.stone2), red = mt(C.red), tile = mt(C.tileRed);
+  const white = mt(C.white), water = mt(C.water), wood = mt(C.wood);
+  bx(g, 20, 0.12, 15, mt(C.grassDeep), 0, 0.06, 0);                 // 院落地坪
+  bx(g, 16, 1.2, 12, stone, 0, 0.6, 0);                               // 高台基
+  bx(g, 10, 3.6, 7, red, 0, 3.0, 0);                                 // 主殿
+  roofPyramid(g, 13, 2.6, 9, tile, 0, 4.8, 0);
+  bx(g, 6, 2, 0.3, mt(C.glowWarm, { glow: 1.0 }), 0, 3.0, 3.55);
+  bx(g, 3.4, 2.4, 3.4, wood, -7, 1.8, 3);                            // 侧亭
+  roofPyramid(g, 4.6, 1.6, 4.6, tile, -7, 3.0, 3);
+  bx(g, 5, 0.1, 4, water, 6, 0.2, -3);                                // 温泉池
+  return g;
+}
