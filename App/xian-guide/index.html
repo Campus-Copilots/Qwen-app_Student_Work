@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>长安沙盘 · 大学生西安游览指南</title>
 <link rel="icon" type="image/png" href="Campus_Copilot.png">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 
 <body>
@@ -58,9 +58,14 @@
 </div>
 
 <aside class="spots">
-  <div class="spots-hd"><b>景点</b><small>点击定位</small></div>
+  <div class="spots-hd"><b>景点</b><small>点击定位 · 圆点勾选加入行程</small></div>
   <div class="chips" id="chips"></div>
   <ul id="spotsList"></ul>
+  <div class="route-dock" id="routeDock">
+    <span class="rd-count" id="rdCount">已选 0 个</span>
+    <button class="rd-clear" id="rdClear" hidden>清空</button>
+    <button class="rd-gen" id="rdGen" disabled>🗺️ 生成路线</button>
+  </div>
 </aside>
 
 <div class="wx" id="wx">
@@ -115,7 +120,7 @@
 import { LANDMARKS } from './data.js?v=9';
 import { createCity, EXTRA_SPOTS } from './city.js?v=60';
 import { watchWeather, PRESETS } from './weather.js?v=7';
-import { initRoute } from './route.js?v=13';
+import { initRoute } from './route.js?v=14';
 
 /* ===================== 1. 建场景（真实地图底 + 真实建筑轮廓） ===================== */
 const loadingEl = document.getElementById('loading');
@@ -304,6 +309,33 @@ const listItems = [];   // { id, li, tags, kw, simple }
 let divHead = null;
 let activeChip = 'all';
 
+/* 清单勾选：按勾选顺序生成行程路线 */
+const selectedIds = [];
+const rdCount = document.getElementById('rdCount');
+const rdGen = document.getElementById('rdGen');
+const rdClear = document.getElementById('rdClear');
+function refreshDock() {
+  const n = selectedIds.length;
+  rdCount.textContent = '已选 ' + n + ' 个';
+  rdGen.disabled = n < 2;
+  rdClear.hidden = n === 0;
+}
+function togglePick(id, li) {
+  const ix = selectedIds.indexOf(id);
+  if (ix >= 0) { selectedIds.splice(ix, 1); li.classList.remove('picked'); }
+  else { selectedIds.push(id); li.classList.add('picked'); }
+  refreshDock();
+}
+rdGen.onclick = () => {
+  if (selectedIds.length >= 2 && window.__showRoute) window.__showRoute([...selectedIds]);
+};
+rdClear.onclick = () => {
+  selectedIds.length = 0;
+  listItems.forEach((it) => it.li.classList.remove('picked'));
+  refreshDock();
+};
+refreshDock();
+
 ALL_SPOTS.forEach((d, i) => {
   const tags = spotTags(d.id);
   if (i === LANDMARKS.length) {
@@ -322,12 +354,13 @@ ALL_SPOTS.forEach((d, i) => {
     ? '<img class="thumb" src="' + d.photo + '" alt="" loading="lazy" onerror="imgFallback(this,\'' + safeName + '\')">'
     : '<span class="thumb thumb-ph">' + d.name.charAt(0) + '</span>';
   const tagsHtml = tags.slice(0, 2).map((t) => '<i class="tag tag-' + t + '">' + t + '</i>').join('');
-  li.innerHTML = '<span class="no">' + no + '</span>' + thumb +
+  li.innerHTML = '<span class="pick" title="加入行程"></span>' + '<span class="no">' + no + '</span>' + thumb +
     '<span class="meta"><span class="nm-row"><b class="nm">' + d.name + '</b><span class="tags">' + tagsHtml + '</span></span>' +
     '<span class="sb">' + (d.sub || '') + '</span></span>';
   li.onclick = () => { sb.select(d.id); };
   li.onmouseenter = () => { sb.hover(d.id); };
   li.onmouseleave = () => { sb.leaveHover(); };
+  li.querySelector('.pick').onclick = (e) => { e.stopPropagation(); togglePick(d.id, li); };
   spotsList.appendChild(li);
   listItems.push({
     id: d.id, li, tags, simple: d.simple,

@@ -51,6 +51,12 @@ function resolveSpot(query) {
   return { id, name: d ? d.name : q };
 }
 
+/* 直接按景点 id 解析（清单勾选生成路线用） */
+function resolveById(id) {
+  const d = LANDMARKS.find((x) => x.id === id) || EXTRA_SPOTS.find((x) => x.id === id);
+  return d ? { id, name: d.name } : null;
+}
+
 /* ===================== 地铁线网：站点坐标 / 换乘 BFS ===================== */
 const _rad = (d) => (d * Math.PI) / 180;
 const _midLat = (BOUNDS.north + BOUNDS.south) / 2;
@@ -305,13 +311,20 @@ export function initRoute(sb) {
     const skipped = [];
     const seen = new Set();
     names.forEach((raw) => {
-      const s = resolveSpot(raw);
+      const s = resolveById(raw) || resolveSpot(raw);
       if (s && sb.getSpotPos(s.id)) {
         // 同一景点只保留一次（如“大雁塔”和“大雁塔北广场”都指向大雁塔）
         if (!seen.has(s.id)) { seen.add(s.id); spots.push(s); }
       } else if ((raw || '').trim()) skipped.push(raw.trim());
     });
     if (!spots.length) return;
+
+    /* 把行程写入 URL：分享链接自带路线，刷新也能复现 */
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('route', spots.map((s) => s.name).join(','));
+      history.replaceState(null, '', u);
+    } catch (e) { /* 忽略 */ }
 
     group = new THREE.Group();
     group.name = 'plan-route';
@@ -418,8 +431,27 @@ export function initRoute(sb) {
     const close = document.createElement('button');
     close.textContent = '✕ 清除路线';
     close.className = 'rc-close';
-    close.onclick = clearRoute;
-    card.appendChild(close);
+    close.onclick = () => clearRoute();
+    const actions = document.createElement('div');
+    actions.className = 'rc-actions';
+    const share = document.createElement('button');
+    share.textContent = '🔗 分享';
+    share.className = 'rc-share';
+    share.onclick = async () => {
+      const url = location.href;
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; }
+      catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = url; document.body.appendChild(ta); ta.select();
+        try { ok = document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+      }
+      share.textContent = ok ? '✓ 已复制链接' : '复制失败，手动复制地址栏';
+      setTimeout(() => { share.textContent = '🔗 分享'; }, 1600);
+    };
+    actions.appendChild(share); actions.appendChild(close);
+    card.appendChild(actions);
     document.body.appendChild(card);
 
     /* 动画：光点流动 + 标签呼吸 */
