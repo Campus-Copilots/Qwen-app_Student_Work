@@ -280,9 +280,9 @@ html,body{
 .tag-校园{ background:rgba(139,92,246,.13); color:#8b5cf6; }
 .tag-室内{ background:var(--line-2); color:var(--ink-2); }
 
-/* ---------- 左下天气 ---------- */
+/* ---------- 右上天气（时间轴下方，避开左下景点片区） ---------- */
 .wx{
-  position:fixed; left:26px; bottom:26px; z-index:5;
+  position:fixed; right:26px; top:124px; z-index:5;
   width:150px; padding:12px 14px;
   background:var(--card);
   border:1px solid var(--line);
