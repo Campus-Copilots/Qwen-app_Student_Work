@@ -310,6 +310,7 @@ export function initRoute(sb) {
   let card = null;
 
   function clearRoute(keepUrl = false) {
+    if (window.__ticketPanel) window.__ticketPanel.clear();
     if (group) {
       sb.scene.remove(group);
       group.traverse((o) => {
@@ -526,6 +527,8 @@ export function initRoute(sb) {
     actions.appendChild(share); actions.appendChild(close);
     card.appendChild(actions);
     document.body.appendChild(card);
+
+    if (window.__ticketPanel) window.__ticketPanel.render(spots);
 
     /* 动画：光点流动 + 标签呼吸 */
     const t0 = performance.now();
