@@ -33,56 +33,110 @@ const hipRoof = (w, h, d, m, x, y, z, g) => {
 // 五个主地标（程序化建模）
 export function buildZhonglou(){            // 钟楼：石基座 + 朱红木身 + 双重绿檐 + 金顶 
   const g = new THREE.Group();
+  const wood = mat(0x8e2f22, 0x300b06, .4);
+  const beam = mat(0x3f4452);                                 // 额枋 / 栏杆深棕灰
+  const tile = mat(0x1f7a4d, 0x062410, .5);                      // 绿琉璃瓦
+  const win = mat(0xffd88a, 0xffb45e, 1.2);                      // 暖窗
+
   box(14,2.5,14, mat(0x5a5f6e), 0,1.25,0, g);                    // 石台基
   box(11,.7,11, mat(0x3f4452), 0,2.85,0, g);                     // 台阶檐
-  const wood = mat(0x8e2f22, 0x300b06, .4);
+  // 台基四面台阶（南、北、东、西各三级踏步）
+  [-1, 1].forEach((s) => {
+    box(6.4,.42,.9, beam, 0,.21, s*7.35, g);
+    box(5.4,.42,.9, beam, 0,.63, s*6.95, g);
+    box(4.4,.42,.9, beam, 0,1.05, s*6.55, g);
+    box(.9,.42,6.4, beam, s*7.35,.21, 0, g);
+  });
+
   box(8.6,5,8.6, wood, 0,5.6,0, g);                              // 一层木身
-  const tile = mat(0x1f7a4d, 0x062410, .5);                      // 绿琉璃瓦
+  // 一层四角朱红立柱（立在台基檐上，支撑屋檐）
+  const colGeo = new THREE.CylinderGeometry(.42,.5,5.2, 10);
+  [[-3.7,-3.7],[3.7,-3.7],[3.7,3.7],[-3.7,3.7]].forEach(([x,z]) => {
+    const c = new THREE.Mesh(colGeo, wood); c.position.set(x,5.6,z); g.add(c);
+  });
+  // 一层上下额枋压条
+  box(9.2,.5,9.2, beam, 0,3.45,0, g);
+  box(9.2,.5,9.2, beam, 0,7.75,0, g);
   hipRoof(12.4,2.6,12.4, tile, 0,9.4,0, g);                      // 一重檐
+  // 一层四面暖窗（前后左右）
+  box(4.6,2.2,.2, win, 0,5.6,4.32, g); box(4.6,2.2,.2, win, 0,5.6,-4.32, g);
+  box(.2,2.2,4.6, win, 4.32,5.6,0, g); box(.2,2.2,4.6, win, -4.32,5.6,0, g);
+
   box(6.8,3.6,6.8, wood, 0,12.3,0, g);                           // 二层木身
+  // 二层回廊栏杆（四周一圈矮栏板）
+  box(7.4,.5,.28, beam, 0,10.6, 3.5, g); box(7.4,.5,.28, beam, 0,10.6,-3.5, g);
+  box(.28,.5,7.4, beam, 3.5,10.6, 0, g); box(.28,.5,7.4, beam, -3.5,10.6,0, g);
+  box(7.2,.4,7.2, beam, 0,14.15,0, g);                          // 二层檐下枋
   hipRoof(9.6,2.4,9.6, tile, 0,15.3,0, g);                       // 二重檐
+  box(3.8,1.6,.2, win, 0,12.3,3.42, g); box(3.8,1.6,.2, win, 0,12.3,-3.42, g);
   const spire = new THREE.Mesh(new THREE.SphereGeometry(.9,12,10),
     mat(0xe8b458, 0x6b4c14, .9));                                 // 宝顶
   spire.position.y = 17.4; g.add(spire);
-  const win = mat(0xffd88a, 0xffb45e, 1.2);                      // 暖窗
-  box(4.6,2.2,.2, win, 0,5.6,4.32, g); box(4.6,2.2,.2, win, 0,5.6,-4.32, g);
   return g;
 }
 export function buildShaanxiMuseum(){       // 陕历博：白墙灰瓦 唐风现代馆 
   const g = new THREE.Group();
-  const wall = mat(0xe8e2d4), roof = mat(0x4a5060);
+  const wall = mat(0xe8e2d4), roof = mat(0x4a5060), stone = mat(0x8b8f9c);
+  const warm = mat(0xffd88a,0xffb45e,1.1);
   box(16,5,10, wall, 0,2.5,0, g);                                // 中央大厅
   hipRoof(18,2.8,12, roof, 0,6.4,0, g);                          // 中央大屋顶
   box(7,3.4,8, wall, -11,1.7,0, g);  hipRoof(8.4,1.8,9, roof, -11,4,0, g);   // 左翼
-  box(7,3.4,8, wall, 11,1.7,0, g);   hipRoof(8.4,1.8,9, roof, 11,4,0, g);    // 右翼
-  box(17.5,.5,11.5, mat(0x8b8f9c), 0,.25,0, g);                  // 基座
-  box(10,2.6,.2, mat(0xffd88a,0xffb45e,1.1), 0,2.6,5.01, g);     // 正面暖窗带
+  box(7,3.4,8, wall,  11,1.7,0, g);  hipRoof(8.4,1.8,9, roof,  11,4,0, g);  // 右翼
+  box(17.5,.5,11.5, stone, 0,.25,0, g);                           // 基座
+  // 正门三级台阶
+  box(9,.35,1.1, stone, 0,.17,5.6, g);
+  box(7.6,.35,1.1, stone, 0,.52,5.2, g);
+  box(6.2,.35,1.1, stone, 0,.87,4.8, g);
+  // 正面门廊：四根方柱 + 檐口横梁
+  [-3.6,-1.2,1.2,3.6].forEach((x) => box(.7,4.4,.7, stone, x,2.5,4.9, g));
+  box(15.4,.5,1.0, stone, 0,4.85,4.9, g);
+  box(10,2.6,.2, warm, 0,2.6,5.01, g);                           // 正面暖窗带
+  box(2.6,2.8,.25, warm, 0,1.9,5.06, g);                         // 入口暖门
   return g;
 }
 export function buildDayanta(){             // 大雁塔：七层楼阁式砖塔，逐层收分
   const g = new THREE.Group();
   const brick = mat(0xc7a16b, 0x241505, .25);
   const eave = mat(0x8a6a45);
-  let w = 10, h = 0;
+  const win = mat(0xffd88a,0xffb45e,1.1);
+  const stone = mat(0x5a5f6e);
+  // 方形基座 + 台阶
+  box(11.4,1.4,11.4, stone, 0,.7,0, g);
+  box(8.4,.4,1.4, stone, 0,.2,6.4, g);
+  box(6.8,.4,1.4, stone, 0,.6,6.0, g);
+  let w = 10, h = 1.4;
   for (let i=0;i<7;i++){
     const lh = 3.4 - i*.12;
     box(w,lh,w, brick, 0,h+lh/2,0, g);
     box(w+1.1,.5,w+1.1, eave, 0,h+lh+.25,0, g);                  // 每层檐
-    const win = mat(0xffd88a,0xffb45e,1.1);
+    box(w+.4,.22,w+.4, stone, 0,h+.2,0, g);                      // 檐下腰线
+    // 每层南北双面窗（东、西各开小龛）
     box(1.2,1.5,.2, win, 0,h+lh/2, w/2+.01, g);
+    box(1.2,1.5,.2, win, 0,h+lh/2,-w/2-.01, g);
+    box(.2,1.2,1.2, brick, w/2+.01,h+lh/2,0, g);
+    box(.2,1.2,1.2, brick,-w/2-.01,h+lh/2,0, g);
     h += lh + .6; w *= .88;
   }
   hipRoof(w+2.2,2.2,w+2.2, mat(0x5c4630), 0,h+.8,0, g);          // 塔顶
+  // 塔刹：相轮细柱 + 宝珠
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,1.6,8), mat(0xe8b458,0x6b4c14,.6));
+  pole.position.y = h+2.0; g.add(pole);
+  const pearl = new THREE.Mesh(new THREE.SphereGeometry(.42,10,8), mat(0xe8b458,0x6b4c14,.9));
+  pearl.position.y = h+2.95; g.add(pearl);
   return g;
 }
 export function buildTangMall(){            // 大唐不夜城：唐风建筑群 + 灯笼街
   const g = new THREE.Group();
   const wall = mat(0xd8cbb0), roof = mat(0x9e2f22, 0x2a0a06, .35);
+  const beam = mat(0x6b7280), win = mat(0xffd88a,0xffb45e,1.15);
   [-14,0,14].forEach((x,i)=>{                                    // 三座唐风殿宇
     box(9,4.2,7, wall, x,2.1,0, g);
+    // 檐下额枋 + 正面立柱
+    box(9.6,.5,7.4, beam, x,4.15,0, g);
+    [-3.4,3.4].forEach((dx) => box(.6,4,.6, beam, x+dx,2.0,3.2, g));
     hipRoof(11,2.2,8.6, roof, x,5.2,0, g);
-    box(5,2,.2, mat(0xffd88a,0xffb45e,1.15), x,2.4,3.51, g);
-    if(i===1){ box(11,.6,8.4, mat(0x6b7280), x,.3,0, g); }       // 中殿台基
+    box(5,2,.2, win, x,2.4,3.51, g);
+    if(i===1){ box(11,.6,8.4, beam, x,.3,0, g); }       // 中殿台基
   });
   const lanternMat = mat(0xff3b30, 0xff2a20, 1.4);
   g.userData.lanterns = [];
@@ -91,20 +145,34 @@ export function buildTangMall(){            // 大唐不夜城：唐风建筑群
     s.position.set(-17.5 + i*5, 3.2, 6.5);
     g.add(s); g.userData.lanterns.push(s);
   }
+  // 步道两侧灯柱
+  const poleMat = mat(0x3f4452);
+  [-18.5,-13,-7.5,-2,3.5,9,14.5,18.5].forEach((x,i)=>{
+    const pz = i%2 ? 4.6 : 8.4;
+    box(.18,2.4,.18, poleMat, x,1.2,pz, g);
+    box(.5,.4,.5, win, x,2.5,pz, g);
+  });
   box(42,.14,5, mat(0x2a1416,0x5a2018,.5), 0,.07,6.5, g);        // 暖光街面
   return g;
 }
 export function buildMixc(){                // 万象城：现代玻璃 mall + 发光招牌
   const g = new THREE.Group();
   const glass = mat(0x2b4a6b, 0x0a1a2e, .6);
+  const slab = mat(0x9fb3c8);
   box(18,7,12, glass, 0,3.5,0, g);
   box(6,9.5,10, glass, 7,4.75,-1, g);                            // 高低错动体量
+  // 裙房 + 入口雨棚
+  box(20,2.2,13, glass, -1,1.1,0, g);
+  box(6.5,.35,2.6, slab, 0,2.6,6.6, g);
   const strip = mat(0x4cc9f0, 0x4cc9f0, 1.2);
   for (let i=0;i<3;i++) box(18.2,.5,.2, strip, 0,1.6+i*2.1,6.01, g);   // 横向灯带
+  // 幕墙竖向分格肋
+  [-7,-3.5,0,3.5,7].forEach((x) => box(.18,6.6,.18, slab, x,3.5,6.02, g));
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(8,2),
     mat(0x111827, 0xffffff, .9));
   sign.position.set(0,8.2,6.1); g.add(sign);                     // 招牌底
-  box(18.6,.5,12.6, mat(0x9fb3c8), 0,7.25,0, g);                 // 檐口线
+  box(18.6,.5,12.6, slab, 0,7.25,0, g);                          // 檐口线
+  box(18.6,.4,12.6, slab, 0,2.3,0, g);                           // 裙房顶檐
   return g;
 }
 
@@ -145,10 +213,15 @@ export function roofPyramid(g, w, h, d, m, x, y, z) {
 export function buildGulou(mt, C) {
   const g = new THREE.Group();
   const stone = mt(C.stone), stone2 = mt(C.stone2);
-  const red = mt(C.red), tile = mt(C.tileGrey), warm = mt(C.glowWarm, { glow: 1.1 });
+  const red = mt(C.red), tile = mt(C.tileGrey), wood = mt(C.wood);
+  const warm = mt(C.glowWarm, { glow: 1.1 });
   bx(g, 42, 10, 30, stone, 0, 5, 0);
   bx(g, 43, 1, 31, stone2, 0, 10.5, 0);          // 台基顶 11
   bx(g, 34, 11, 24, red, 0, 16.5, 0);            // 一层木身 11~22
+  // 一层四角立柱 + 檐下回廊栏杆
+  [[-16,-11],[16,-11],[16,11],[-16,11]].forEach(([x,z]) => bx(g, 1.0, 11, 1.0, wood, x, 16.5, z));
+  bx(g, 35, 0.9, 1.0, stone2, 0, 11.6, 12.1); bx(g, 35, 0.9, 1.0, stone2, 0, 11.6, -12.1);
+  bx(g, 1.0, 0.9, 25, stone2, 17.1, 11.6, 0); bx(g, 1.0, 0.9, 25, stone2, -17.1, 11.6, 0);
   roofPyramid(g, 40, 9.2, 30, tile, 0, 21.8, 0); // 一重檐底 21.8，尖顶 31.0
   bx(g, 26, 6.8, 18, red, 0, 27.9, 0);           // 二层木身 24.5~31.3（从屋顶坡面伸出）
   roofPyramid(g, 32, 8.5, 24, tile, 0, 31.0, 0); // 二重檐底 31.0
@@ -156,6 +229,7 @@ export function buildGulou(mt, C) {
   bx(g, 15, 2.2, 0.4, warm, 0, 16.5, -12.1);
   bx(g, 11, 1.8, 0.4, warm, 0, 28, 9.05);
   bx(g, 11, 1.8, 0.4, warm, 0, 28, -9.05);
+  bx(g, 0.4, 1.8, 11, warm, 13.1, 28, 0); bx(g, 0.4, 1.8, 11, warm, -13.1, 28, 0);
   return g;
 }
 

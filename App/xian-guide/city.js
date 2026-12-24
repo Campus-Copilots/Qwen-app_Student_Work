@@ -28,7 +28,7 @@ import {
   buildGulou, buildShuyuanmen, buildGuangrensi, buildXiaoyanta,
   buildChenghuang, buildQingzhensi, buildTvTower, buildCampus,
   bx, roofPyramid,
-} from './build.js?v=9';
+} from './build.js?v=10';
 
 export const U = 50;        // 1 沙盘单位 = 50 米（水平）
 export const EXAG = 12;
