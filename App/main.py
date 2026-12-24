@@ -387,6 +387,8 @@ with gr.Blocks(title="Campus Copilot") as demo:
             delete_chat_btn = gr.Button("🗑️ 删除选中对话", variant="stop", size="sm")
             gr.Markdown("---")
 
+        # 🌟 外观模式选择器；其 js_on_load 在页面挂载时常驻监听，检测到行程生成出的
+        # 沙盘金线路线链接（8999/?route=...）就在新标签自动打开，被拦截时结果内仍有按钮可点。
         gr.HTML("""
         <div style="margin-bottom:15px;">
             <label style="font-size:0.9rem; font-weight:bold; color:var(--body-text-color-subdued); margin-bottom:5px; display:block;">🎨 界面外观模式</label>
@@ -401,7 +403,28 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 <option value="dark">🌙 暗色模式</option>
             </select>
         </div>
-        """)
+        """,
+        js_on_load=r"""
+        if (!window.__guideAutoInit) {
+          window.__guideAutoInit = true;
+          var lastUrl = '';
+          function extractUrl () {
+            var html = document.documentElement.innerHTML;
+            var m = html.match(/https?:\/\/127\.0\.0\.1:\d+\/\?route=[^"'"<>]+/);
+            return m ? m[0] : null;
+          }
+          function tryOpen () {
+            var u = extractUrl();
+            if (u && u !== lastUrl) {
+              lastUrl = u;
+              try { window.open(u, '_blank', 'noopener'); } catch (e) {}
+            }
+          }
+          setInterval(tryOpen, 1000);
+          new MutationObserver(tryOpen).observe(document.documentElement, { childList: true, subtree: true });
+        }
+        """
+    )
 
         gr.Markdown("### 🌤️ 今日天气")
         weather_box = gr.HTML(value=render_sidebar_weather())

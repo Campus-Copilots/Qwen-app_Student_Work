@@ -46,9 +46,17 @@ def route_link_md(itinerary, guide_port: int = 8999) -> str:
     if not names:
         return ""
     url = f"http://127.0.0.1:{guide_port}/?route=" + quote(",".join(names))
+    btn_style = (
+        "display:block;text-align:center;padding:12px;margin:6px 0;"
+        "background:var(--button-primary-background-fill);color:var(--button-primary-text-color);"
+        "text-decoration:none;border-radius:8px;font-weight:bold;"
+    )
     return (
-        "\n\n---\n🗺️ **[在 3D 沙盘查看金线路线](" + url + ")**"
-        "（新标签页打开：金色动态线按顺序串联各站，附序号标签与流动光点）"
+        "\n\n---\n"
+        f'<a class="guide-open-link" href="{url}" target="_blank" rel="noopener" style="{btn_style}">'
+        "🗺️ 在 3D 沙盘查看金线路线（点击新标签打开）</a>"
+        '<div style="font-size:12px;opacity:.7;margin-top:4px;">'
+        "金色动态线按顺序串联各站，附序号标签与流动光点；沙盘无点位的地点会自动跳过。</div>"
     )
 
 
