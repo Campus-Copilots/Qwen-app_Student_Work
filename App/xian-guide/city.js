@@ -1597,10 +1597,10 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   /* ---------- 楼体细节：基座勒脚 / 玻璃窗带 / 屋顶设备箱 ---------- */
   const plinthMat = makeMat({ day: 0xdad3c2, night: 0x7b7768 }, { rough: 0.92 });
-  const bandMat = makeMat({ day: 0x8fa4b3, night: 0x2f4358 }, { rough: 0.4, glow: 0.35, emissiveColor: 0x8fc6ff });
+  const bandMat = makeMat({ day: 0x93a6b2, night: 0x3a352c }, { rough: 0.4, glow: 0.5, emissiveColor: 0xffc98a });
   const gearMat = makeMat({ day: 0xcbc5b6, night: 0x63615a }, { rough: 0.9 });
   const plinthList = boxes.filter((b) => b.h > 0.45);
-  const bandList = boxes.filter((b, i) => b.h > 1.45 && ((i * 37) % 100) < 58);
+  const bandList = boxes.filter((b, i) => b.h > 1.45 && ((i * 37) % 100) < 75);
   const gearList = boxes.filter((b, i) => b.h > 0.85 && ((i * 71) % 100) < 26);
   const plinthInst = new THREE.InstancedMesh(boxGeo, plinthMat, Math.max(1, plinthList.length));
   plinthList.forEach((b, i) => {
@@ -1625,6 +1625,18 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   bandInst.count = bandList.length;
   bandInst.instanceMatrix.needsUpdate = true;
   world.add(bandInst);
+  const band2List = bandList.filter((b, i) => i % 2 === 0);
+  const band2Inst = new THREE.InstancedMesh(boxGeo, bandMat, Math.max(1, band2List.length));
+  band2List.forEach((b, i) => {
+    vPos.set(b.x, (b.y0 || 0.095) + b.h * 0.8, b.z);
+    vScl.set(b.w * 1.012, 0.09, b.d * 1.012);
+    qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
+    m4.compose(vPos, qYaw, vScl);
+    band2Inst.setMatrixAt(i, m4);
+  });
+  band2Inst.count = band2List.length;
+  band2Inst.instanceMatrix.needsUpdate = true;
+  world.add(band2Inst);
   const gearInst = new THREE.InstancedMesh(boxGeo, gearMat, Math.max(1, gearList.length));
   gearList.forEach((b, i) => {
     const gs = 0.26 + (i % 5) * 0.045;
@@ -2237,8 +2249,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     scene.fog.color.copy(cSky);
     if (wx && wx.fogTint) scene.fog.color.lerp(cA.setHex(wx.fogTint), wx.fogTintAmt || 0.3);
     const fn = wx ? wx.fogNear : 110, ff = wx ? wx.fogFar : 235;
-    scene.fog.near = 600 * (fn / 110);
-    scene.fog.far = 1500 * (ff / 235);
+    scene.fog.near = 500 * (fn / 110);
+    scene.fog.far = 1250 * (ff / 235);
 
     // 太阳 / 月亮方向：沿一天转一圈，低角度时长影子
     const R = 430;
@@ -2288,7 +2300,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     roofStripMat.emissiveIntensity = 0.12 + 1.78 * nightK;
 
     edgeLineMat.opacity = 0.42 + 0.53 * nightK;
-    metroMats.forEach((m) => { m.emissiveIntensity = 0.22 + 0.73 * nightK; });
+    metroMats.forEach((m) => { m.emissiveIntensity = 0.06 + 0.22 * nightK; });
 
     // 天气落到地表：雨天路面变深变亮（湿地反光），雪天铺一层白，霾天连地面都发灰
     roadMat.roughness = 0.96 - 0.58 * rainAmt;

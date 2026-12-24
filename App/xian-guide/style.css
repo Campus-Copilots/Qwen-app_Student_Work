@@ -264,26 +264,26 @@ html,body{
 }
 .cat-main .thumb{ border-color:var(--gold); }
 .cat-site .thumb{ border-color:var(--jade); }
-.cat-hub .thumb{ border-color:#2b7de9; }
-.cat-campus .thumb{ border-color:#8b5cf6; }
+.cat-hub .thumb{ border-color:#7f9fc4; }
+.cat-campus .thumb{ border-color:#9d92c6; }
 .cat-main .thumb-ph{ background:var(--gold); }
 .cat-site .thumb-ph{ background:var(--jade); }
-.cat-hub .thumb-ph{ background:#2b7de9; }
-.cat-campus .thumb-ph{ background:#8b5cf6; }
+.cat-hub .thumb-ph{ background:#7f9fc4; }
+.cat-campus .thumb-ph{ background:#9d92c6; }
 .tag{
   font-style:normal; font-size:9.5px; line-height:1; padding:3px 6px; border-radius:6px;
   background:var(--line-2); color:var(--ink-2); white-space:nowrap;
 }
 .tag-免费{ background:rgba(47,125,84,.14); color:var(--jade); }
-.tag-夜景{ background:rgba(43,125,233,.13); color:#2b7de9; }
+.tag-夜景{ background:rgba(127,159,196,.13); color:#7f9fc4; }
 .tag-必去{ background:var(--gold-soft); color:var(--gold); }
 .tag-历史{ background:rgba(184,64,47,.12); color:var(--accent); }
 .tag-美食{ background:rgba(240,163,30,.16); color:#d98a17; }
-.tag-寺庙{ background:rgba(139,92,246,.13); color:#8b5cf6; }
+.tag-寺庙{ background:rgba(157,146,198,.13); color:#9d92c6; }
 .tag-园林{ background:rgba(47,125,84,.14); color:var(--jade); }
-.tag-温泉{ background:rgba(239,127,44,.15); color:#ef7f2c; }
-.tag-枢纽{ background:rgba(43,125,233,.13); color:#2b7de9; }
-.tag-校园{ background:rgba(139,92,246,.13); color:#8b5cf6; }
+.tag-温泉{ background:rgba(201,150,116,.15); color:#c99674; }
+.tag-枢纽{ background:rgba(127,159,196,.13); color:#7f9fc4; }
+.tag-校园{ background:rgba(157,146,198,.13); color:#9d92c6; }
 .tag-室内{ background:var(--line-2); color:var(--ink-2); }
 
 /* 分类筛选 chips：单行横滑，不折行 */
@@ -534,11 +534,11 @@ html,body{
 .lbl.site b{ font-size:11px; }
 .lbl.hub{
   font-size:11.5px; font-weight:600; padding:4px 10px;
-  border-left:3px solid #2b7de9; color:var(--ink);
+  border-left:3px solid #7f9fc4; color:var(--ink);
 }
 .lbl.campus{
   font-size:12px; font-weight:600; padding:5px 11px;
-  border-left:3px solid #8b5cf6; color:var(--ink);
+  border-left:3px solid #9d92c6; color:var(--ink);
 }
 
 /* 右下角地铁图例 */
