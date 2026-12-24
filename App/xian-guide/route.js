@@ -122,11 +122,11 @@ function bfsStationPath(from, to) {
 }
 
 function _lineBetween(a, b) {
-  const sa = stationMap.get(a), sb = stationMap.get(b);
-  if (!sa || !sb) return null;
-  const la = sa.lines.map((l) => l.id), lb = sb.lines.map((l) => l.id);
+  const stA = stationMap.get(a), stB = stationMap.get(b);
+  if (!stA || !stB) return null;
+  const la = stA.lines.map((l) => l.id), lb = stB.lines.map((l) => l.id);
   const id = la.find((x) => lb.includes(x));
-  return sa.lines.find((l) => l.id === id) || null;
+  return stA.lines.find((l) => l.id === id) || null;
 }
 
 // 相邻景点间的地铁出行方案
@@ -419,20 +419,38 @@ export function initRoute(sb) {
       });
     }
 
-    /* 导览轨：外发光管 + 亮金内核 */
-    if (pts.length >= 2) {
-      curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.6);
-      const segs = Math.max(120, pts.length * 60);
-      const glow = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, segs, 1.25, 8, false),
-        new THREE.MeshBasicMaterial({ color: 0xffc23e, transparent: true, opacity: 0.28, depthWrite: false })
-      );
-      group.add(glow);
-      const core = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, segs, 0.55, 8, false),
-        new THREE.MeshBasicMaterial({ color: 0xffb52e })
-      );
-      group.add(core);
+    /* 导览轨：按地铁线路分段上色，换乘处切色；景点接驳段用金色 */
+    curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.6);
+    const RAIL_GOLD = 0xffb52e;
+    const addRail = (arr, color) => {
+      if (arr.length < 2) return;
+      const c = new THREE.CatmullRomCurve3(arr, false, 'centripetal', 0.6);
+      const segs = Math.max(40, arr.length * 30);
+      const glow = new THREE.Mesh(new THREE.TubeGeometry(c, segs, 1.2, 8, false),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false }));
+      const core = new THREE.Mesh(new THREE.TubeGeometry(c, segs, 0.5, 8, false),
+        new THREE.MeshBasicMaterial({ color }));
+      group.add(glow, core);
+    };
+    const stVec = (st) => new THREE.Vector3(st.x, 2.4, st.z);
+    for (let i = 1; i < spots.length; i++) {
+      const prev = spots[i - 1], cur = spots[i];
+      const pPrev = sb.getSpotPos(prev.id), pCur = sb.getSpotPos(cur.id);
+      const leg = metroLeg(prev.id, cur.id);
+      if (leg.type === 'ride') {
+        const segs = leg.segments;
+        const first = stationMap.get(segs[0].from);
+        const last = stationMap.get(segs[segs.length - 1].to);
+        if (first) addRail([new THREE.Vector3(pPrev.x, 2.4, pPrev.z), stVec(first)], RAIL_GOLD);
+        segs.forEach((seg) => {
+          const st1 = stationMap.get(seg.from), st2 = stationMap.get(seg.to);
+          if (st1 && st2) addRail([stVec(st1), stVec(st2)], seg.line.color);
+        });
+        if (last) addRail([stVec(last), new THREE.Vector3(pCur.x, 2.4, pCur.z)], RAIL_GOLD);
+      } else {
+        addRail([new THREE.Vector3(pPrev.x, 2.4, pPrev.z), new THREE.Vector3(pCur.x, 2.4, pCur.z)], RAIL_GOLD);
+      }
+    }
 
       /* 流动光点：三颗金珠沿路线循环，带光晕 */
       for (let i = 0; i < 3; i++) {
@@ -454,8 +472,6 @@ export function initRoute(sb) {
       guide = buildGuide();
       guideStart = performance.now();
       group.add(guide);
-    }
-
     sb.scene.add(group);
 
     /* 路线说明卡片（结构样式见 style.css .route-card） */
