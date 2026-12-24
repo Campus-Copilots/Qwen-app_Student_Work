@@ -145,15 +145,15 @@ export const EXTRA_SPOTS = [
 /* ============================ 1. 配色（日 / 夜） ============================ */
 const C = {
   paper:     { day: 0xf4efe4, night: 0x101824 },
-  plateTop:  { day: 0xc3d6a4, night: 0x1a2a2a },
+  plateTop:  { day: 0xc3d6a4, night: 0x152126 },
   plateSide: { day: 0xa9926f, night: 0x131a22 },
   soil:      { day: 0x9c8460, night: 0x161e27 },
-  grassLight:{ day: 0xcfe0a9, night: 0x203432 },
+  grassLight:{ day: 0xcfe0a9, night: 0x182a27 },
   plateRim:  { day: 0xc8ad79, night: 0x7a6538 },
-  road:      { day: 0xe9e2d2, night: 0x2c394d },
-  stone:     { day: 0xc4b79c, night: 0x768091 },
-  stone2:    { day: 0xb1a489, night: 0x667182 },
-  plaza:     { day: 0xf3eee2, night: 0x4a5870 },
+  road:      { day: 0xe9e2d2, night: 0x232e3f },
+  stone:     { day: 0xc4b79c, night: 0x5c6675 },
+  stone2:    { day: 0xb1a489, night: 0x515b6a },
+  plaza:     { day: 0xf3eee2, night: 0x3a4759 },
   red:       { day: 0xa8332a, night: 0xa83e32 },
   redDark:   { day: 0x8e2f22, night: 0x8e352c },
   tileGreen: { day: 0x2f7d54, night: 0x2f8058 },
@@ -166,13 +166,13 @@ const C = {
   glowWarm:  { day: 0xf0c98d, night: 0xffc37a },
   glowCyan:  { day: 0x8fb9d6, night: 0x7fd4ff },
   signDark:  { day: 0x2f3a44, night: 0x1d2630 },
-  grass:     { day: 0xb7d39d, night: 0x253c38 },
-  grassDeep: { day: 0xa3c488, night: 0x1f342f },
+  grass:     { day: 0xb7d39d, night: 0x1b2f2b },
+  grassDeep: { day: 0xa3c488, night: 0x172926 },
   water:     { day: 0x62b6df, night: 0x2d8cc9 },
   hillFar:   { day: 0xa6cb98, night: 0x243646 },
   hillNear:  { day: 0x8abd7f, night: 0x2b424d },
-  blockPad:  { day: 0xd7dfbf, night: 0x222d3e },
-  campusLawn:{ day: 0xbad5a2, night: 0x263e38 },
+  blockPad:  { day: 0xd7dfbf, night: 0x1b2532 },
+  campusLawn:{ day: 0xbad5a2, night: 0x1c302b },
   track:     { day: 0xd66e52, night: 0x6e3a33 },
   strip:     { day: 0xf5d38a, night: 0xffc96e },
   lantern:   { day: 0xd8412f, night: 0xff5a3c },
@@ -769,6 +769,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     terrGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     terrGeo.computeVertexNormals();
     const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    registry.push({ m: terrMat, day: 0xffffff, night: 0x45504a, nightEm: null, nightEi: 0 });
     const terrain = new THREE.Mesh(terrGeo, terrMat);
     terrain.receiveShadow = true;
     world.add(terrain);
@@ -1323,8 +1324,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   /* ---------- 建筑白模 ---------- */
   onStatus('正在铺街区方柱与灯带…');
-  // 夜景楼体：暖象牙白微发光，像灯光下的建筑模型，而不是黑漆漆的块
-  const bldgMat = makeMat({ day: 0xffffff, night: 0xf2e6cf }, { rough: 0.85, glow: 1.0, emissiveColor: 0xffb765 });
+  // 夜景楼体：冷灰蓝剪影，不自发光，暖灯火只留给景点与路灯
+  const bldgMat = makeMat({ day: 0xffffff, night: 0x2c333e }, { rough: 0.92, glow: 0, emissiveColor: 0xffb765 });
   const padMat = makeMat(C.blockPad, { rough: 1 });
   const boxes = [];
   const pads = [];
@@ -2232,7 +2233,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
     const sunny = 1 - cloud * 0.7;
     const dayK = Math.max(0, alt) * (1 - nightK);
-    sunBase = (0.24 + 2.1 * dayK * sunny + 0.5 * nightK) * (0.62 + 0.38 * (1 - rainAmt));
+    sunBase = (0.24 + 2.1 * dayK * sunny + 0.38 * nightK) * (0.62 + 0.38 * (1 - rainAmt));
     sun.intensity = sunBase;
     sun.color.copy(cA.setHex(0xfff1d6)).lerp(cB.setHex(0xa9c2ff), nightK);
     if (!nightK && dayK < 0.35) sun.color.lerp(cB.setHex(0xffb27a), 1 - dayK / 0.35);
@@ -2246,12 +2247,12 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
       .multiplyScalar(0.5 + 0.5 * (1 - nightK));
     skyUni.uCloudDark.value.setHex(0x6b747f).lerp(cA.setHex(0x1a2230), nightK);
 
-    hemiBase = 0.3 + 0.34 * Math.max(0, alt) * (1 - nightK) + 0.3 * nightK;
+    hemiBase = 0.3 + 0.34 * Math.max(0, alt) * (1 - nightK) + 0.24 * nightK;
     hemi.intensity = hemiBase;
     hemi.color.copy(cA.setHex(0xfffdf8)).lerp(cB.setHex(0xa9c4f2), nightK);
     hemi.groundColor.copy(cA.setHex(0xcfc3a8)).lerp(cB.setHex(0x2b3a4a), nightK);
     amb.color.copy(cA.setHex(0xffffff)).lerp(cB.setHex(0xffdcb0), nightK);
-    ambBase = 0.12 + 0.4 * nightK;
+    ambBase = 0.10 + 0.26 * nightK;
     amb.intensity = ambBase;
     renderer.toneMappingExposure = 1.0 + 0.34 * nightK + (wx ? (wx.exp - 1) * 0.6 : 0);
     deskMat.color.copy(cA.setHex(0xf4efe4)).lerp(cB.setHex(0x0d1520), nightK);
