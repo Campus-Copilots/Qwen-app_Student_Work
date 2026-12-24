@@ -423,7 +423,7 @@ function blobNoise(u, v) {
 }
 
 const METRO_LINES = [  {
-    id: 'L1', name: '1号线', color: 0x2b7de9,
+    id: 'L1', name: '1号线', color: 0x7f9fc4,
     stops: [
       ['玉祥门', 34.2668, 108.9145], ['洒金桥', 34.2665, 108.9285],
       ['北大街', 34.2658, 108.9450, true], ['五路口', 34.2660, 108.9580, true],
@@ -431,7 +431,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L2', name: '2号线', color: 0xe23b3b,
+    id: 'L2', name: '2号线', color: 0xc2827a,
     stops: [
       ['安远门', 34.2785, 108.9452], ['北大街', 34.2658, 108.9450, true],
       ['钟楼', 34.2611, 108.9450, true], ['永宁门', 34.2498, 108.9450],
@@ -441,7 +441,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L3', name: '3号线', color: 0x8b5cf6,
+    id: 'L3', name: '3号线', color: 0x9d92c6,
     stops: [
       ['太白南路', 34.2295, 108.9195], ['吉祥村', 34.2280, 108.9315],
       ['小寨', 34.2255, 108.9450, true], ['大雁塔', 34.2246, 108.9575, true],
@@ -449,7 +449,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L4', name: '4号线', color: 0x16b8a6,
+    id: 'L4', name: '4号线', color: 0x7fb8ac,
     stops: [
       ['五路口', 34.2660, 108.9580, true], ['大差市', 34.2555, 108.9580],
       ['李家村', 34.2445, 108.9598], ['科技大学', 34.2335, 108.9602],
@@ -458,7 +458,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L5', name: '5号线', color: 0xf0a31e,
+    id: 'L5', name: '5号线', color: 0xc9ab72,
     stops: [
       ['西北工业大学', 34.2404, 108.9132], ['边家村', 34.2409, 108.9210],
       ['黄雁村', 34.2406, 108.9292], ['南稍门', 34.2415, 108.9450, true],
@@ -467,7 +467,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L6', name: '6号线', color: 0xef7f2c,
+    id: 'L6', name: '6号线', color: 0xc99674,
     stops: [
       ['丰庆路', 34.2500, 108.9085], ['西门外', 34.2565, 108.9155],
       ['广济街', 34.2610, 108.9305], ['钟楼', 34.2611, 108.9450, true],
@@ -476,7 +476,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L8', name: '8号线', color: 0x6b53c9,
+    id: 'L8', name: '8号线', color: 0x9387c0,
     stops: [
       ['安远门', 34.2785, 108.9452, true], ['朝阳门', 34.2655, 108.9688],
       ['长乐门', 34.2585, 108.9688], ['和平门', 34.2518, 108.9688],
@@ -1558,9 +1558,11 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
     m4.compose(vPos, qYaw, vScl);
     bldgInst.setMatrixAt(idx, m4);
-    const t = 0.87 + ((idx * 53) % 23) / 23 * 0.14;
-    const warm = ((idx * 31) % 7) / 7;
-    cTint.setRGB(t, t * (0.982 + warm * 0.014), t * (0.952 + warm * 0.042));
+    const t = 0.80 + ((idx * 53) % 23) / 23 * 0.18;
+    const group = idx % 3;
+    if (group === 0) cTint.setRGB(t, t * 0.985, t * 0.955);       // 暖米
+    else if (group === 1) cTint.setRGB(t, t, t);                  // 中性灰
+    else cTint.setRGB(t * 0.97, t * 0.99, t);                     // 冷灰
     bldgInst.setColorAt(idx, cTint);
 
     // 部分楼顶做灯带方框（白天是淡金边，晚上发光）
@@ -1574,8 +1576,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   bldgInst.receiveShadow = true;
   world.add(bldgInst);
 
-  /* ---------- 屋顶色块：灰瓦 / 陶土 / 灰绿混搭，别让整片城市都是白顶 ---------- */
-  const roofPalette = [0xb3ab9b, 0xa37a63, 0x93a086, 0xc0b7a3, 0x8e9186];
+  /* ---------- 屋顶色块：统一暖灰米色系，避免整片城市杂色跳脱 ---------- */
+  const roofPalette = [0xb7b0a0, 0xc3bba7, 0xaaa390, 0xccc4b1, 0x9c9889];
   const capList = boxes.filter((b, idx) => b.h > 0.7 && ((idx * 61) % 100) < 30);
   const roofCapMat = makeMat({ day: 0xffffff, night: 0xd3ccbb }, { rough: 0.92 });
   const capInst = new THREE.InstancedMesh(boxGeo, roofCapMat, capList.length);
@@ -1655,7 +1657,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   const metroMats = [];
   metroDefs.forEach((ln) => {
     const mat = new THREE.MeshStandardMaterial({
-      color: ln.color, emissive: ln.color, emissiveIntensity: 0.22, roughness: 0.5,
+      color: ln.color, emissive: ln.color, emissiveIntensity: 0.08, roughness: 0.6,
+      transparent: true, opacity: 0.55,
     });
     metroMats.push(mat);
     const segGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1668,7 +1671,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
       const len = Math.hypot(dx, dz);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(dz, dx));
       vPos.set((a.x + b.x) / 2, 0.088, (a.z + b.z) / 2);
-      vScl.set(len + 0.08, 0.04, 0.26);
+      vScl.set(len + 0.08, 0.04, 0.20);
       m4.compose(vPos, q, vScl);
       inst.setMatrixAt(i, m4);
     }
@@ -1846,14 +1849,14 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   registry.push({ m: crownMat, day: 0xffffff, night: 0x365645, nightEm: null, nightEi: 0 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treePts.length);
   const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treePts.length);
-  const greens = [new THREE.Color(0x6fa35c), new THREE.Color(0x7fb468), new THREE.Color(0x5f9650), new THREE.Color(0x8cbe76)];
+  const greens = [0x7fa86a, 0x8cb579, 0x6f9c60, 0x93bb82].map((h) => new THREE.Color(h));
   treePts.forEach(([x, z, s, ty], i) => {
     vPos.set(x, ty !== undefined ? ty : groundY(x, z) - 0.02, z);
     vScl.set(s, s * rr(0.92, 1.15), s);
     m4.compose(vPos, qId, vScl);
     trunkInst.setMatrixAt(i, m4);
     crownInst.setMatrixAt(i, m4);
-    crownInst.setColorAt(i, greens[i % greens.length]);
+    crownInst.setColorAt(i, greens[(rnd() * greens.length) | 0]);
   });
   trunkInst.instanceMatrix.needsUpdate = true;
   crownInst.instanceMatrix.needsUpdate = true;
@@ -1876,80 +1879,6 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   world.add(lanternInst);
 
   /* 树林已按街区、公园与丘坡布点完成 */
-
-  /* ---------- 道路车辆：轿车 / 出租 / 公交，沿主次路排布的行驶示意 ---------- */
-  const carList = [];
-  function carOk(x, z) {
-    if (nearClearLandmark(x, z, 25)) return false;   // 不压景点模型与台基
-    if (inCampus(x, z, 0.5)) return false;
-    if (inPark(x, z, 0.9)) return false;
-    if (nearMetro(x, z, 0.6)) return false;
-    if (nearCurveRoad(x, z, 0.35)) return false;
-    return true;
-  }
-  // 路口避让：纵向路的车离横向路、横向路的车离纵向路留出路口空当
-  const nearCrossZ = (z) => zLines.some(({ z: lz }) => Math.abs(z - lz) < 1.2);
-  const nearCrossX = (x) => xLines.some(({ x: lx }) => Math.abs(x - lx) < 1.2);
-  const carColors = [0xf5f3ee, 0xe2e4e8, 0xc4c9d1, 0x9aa1ab, 0x6b7280, 0x35507a, 0x9c3b34, 0x7a8f6a];
-  const pushCar = (x, z, yaw, type) => {
-    const roll = rnd();
-    const kind = type || (roll < 0.08 ? 'taxi' : (roll < 0.13 ? 'bus' : 'car'));
-    const color = kind === 'taxi' ? 0xe8b13a
-      : kind === 'bus' ? (rnd() < 0.5 ? 0xe8e6df : 0x5a8f6a)
-      : carColors[(rnd() * carColors.length) | 0];
-    carList.push({ x, z, yaw, kind, color });
-  };
-  xLines.forEach(({ x: lx, w }) => {                 // 纵向路：车沿 z 方向走
-    const gap = w === wideRoadW ? 4.4 : 6.2;
-    const prob = w === wideRoadW ? 0.8 : 0.5;
-    for (let z = coreZN + 2.0; z < coreZS - 1.8; z += gap) {
-      if (nearCrossZ(z) || rnd() > prob) continue;
-      const lane = (rnd() < 0.5 ? -1 : 1) * w * 0.22;
-      const cx = lx + lane, cz = z + rr(-0.7, 0.7);
-      if (!carOk(cx, cz)) continue;
-      pushCar(cx, cz, (rnd() < 0.5 ? 1 : -1) * Math.PI / 2);
-    }
-  });
-  zLines.forEach(({ z: lz, w }) => {                 // 横向路：车沿 x 方向走
-    const gap = w === wideRoadW ? 4.4 : 6.2;
-    const prob = w === wideRoadW ? 0.8 : 0.5;
-    for (let x = -coreX + 2.0; x < coreX - 1.8; x += gap) {
-      if (nearCrossX(x) || rnd() > prob) continue;
-      const lane = (rnd() < 0.5 ? -1 : 1) * w * 0.22;
-      const cx = x + rr(-0.7, 0.7), cz = lz + lane;
-      if (!carOk(cx, cz)) continue;
-      pushCar(cx, cz, rnd() < 0.5 ? 0 : Math.PI);
-    }
-  });
-  if (carList.length) {
-    const carBodyGeo = new THREE.BoxGeometry(1, 1, 1); carBodyGeo.translate(0, 0.5, 0);
-    const carCabGeo = new THREE.BoxGeometry(1, 1, 1); carCabGeo.translate(0, 0.5, 0);
-    const carBodyMat = makeMat({ day: 0xffffff, night: 0x46505c }, { rough: 0.55, metal: 0.15 });
-    const carCabMat = makeMat({ day: 0x2c3a46, night: 0x141c26 }, { rough: 0.3, metal: 0.3 });
-    const bodyInst = new THREE.InstancedMesh(carBodyGeo, carBodyMat, carList.length);
-    const cabInst = new THREE.InstancedMesh(carCabGeo, carCabMat, carList.length);
-    carList.forEach((c, i) => {
-      const bus = c.kind === 'bus';
-      const L = bus ? 1.25 : 0.62;
-      const W = bus ? 0.32 : 0.30;
-      const BH = bus ? 0.36 : 0.18;
-      const CH = bus ? 0.19 : 0.14;
-      qYaw.setFromAxisAngle(Y_AXIS, c.yaw);
-      vPos.set(c.x, 0.10, c.z);
-      vScl.set(L, BH, W);
-      m4.compose(vPos, qYaw, vScl); bodyInst.setMatrixAt(i, m4);
-      cTint.setHex(c.color); bodyInst.setColorAt(i, cTint);
-      vPos.set(c.x, 0.10 + BH, c.z);
-      vScl.set(L * (bus ? 0.92 : 0.6), CH, W * 0.86);
-      m4.compose(vPos, qYaw, vScl); cabInst.setMatrixAt(i, m4);
-    });
-    bodyInst.instanceMatrix.needsUpdate = true;
-    cabInst.instanceMatrix.needsUpdate = true;
-    if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
-    bodyInst.castShadow = true;
-    world.add(bodyInst);
-    world.add(cabInst);
-  }
 
   /* ---------- 地标 ---------- */
   const objs = [];
@@ -2565,6 +2494,6 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     set onSelect(fn) { api.onSelect = fn; },
     set onHover(fn) { api.onHover = fn; },
     objects: objs,
-    stats: { buildings: boxes.length, trees: treePts.length, cars: carList.length, plateW: PW, plateD: PD },
+    stats: { buildings: boxes.length, trees: treePts.length, plateW: PW, plateD: PD },
   };
 }
