@@ -1,4 +1,4 @@
-// ===================== 规划路线 · 金线动态导览 =====================
+// ===================== 规划路线 · 地铁路线导览 =====================
 // 用法：在 3D 沙盘地址后加 route 参数，例如
 //   http://127.0.0.1:8999/?route=钟楼,陕西历史博物馆,大雁塔,大唐不夜城
 // 智能行程规划（planner_ui.py）生成行程后会自动给出带路线参数的链接。
@@ -271,7 +271,7 @@ function buildGuide() {
 }
 
 export function initRoute(sb) {
-  let group = null;      // 路线整体（金线 + 光点 + 标签）
+  let group = null;      // 路线整体（导览轨 + 光点 + 标签）
   let curve = null;
   let pulses = [];
   let guide = null;      // 沿路线行走的导览小人
@@ -334,13 +334,27 @@ export function initRoute(sb) {
     });
     // 曲线拐点：相邻景点先走到地铁站，沿地铁线串联到下一站
     const curvePts = [];
-    spots.forEach((s) => {
+    const pushPt = (v) => {
+      const last = curvePts[curvePts.length - 1];
+      if (last && last.distanceToSquared(v) < 0.04) return; // 相邻同站去重
+      curvePts.push(v);
+    };
+    spots.forEach((s, i) => {
       const p = sb.getSpotPos(s.id);
-      curvePts.push(new THREE.Vector3(p.x, 2.4, p.z));
-      const mName = SPOT_METRO[s.id];
-      if (mName && stationMap.has(mName)) {
-        const st = stationMap.get(mName);
-        curvePts.push(new THREE.Vector3(st.x, 2.4, st.z));
+      pushPt(new THREE.Vector3(p.x, 2.4, p.z));
+      // 相邻景点间：沿地铁线网途经全部中间站，路线贴近地铁走向
+      const next = spots[i + 1];
+      if (next) {
+        const aS = SPOT_METRO[s.id], bS = SPOT_METRO[next.id];
+        if (aS && bS && aS !== bS) {
+          const path = bfsStationPath(aS, bS);
+          if (path && path.length > 1) {
+            path.forEach((sn) => {
+              const st = stationMap.get(sn);
+              if (st) pushPt(new THREE.Vector3(st.x, 2.4, st.z));
+            });
+          }
+        }
       }
     });
 
@@ -363,7 +377,7 @@ export function initRoute(sb) {
       group.add(label);
     });
 
-    /* 金线：外发光管 + 亮金内核 */
+    /* 导览轨：外发光管 + 亮金内核 */
     if (pts.length >= 2) {
       curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.6);
       const segs = Math.max(120, pts.length * 60);
@@ -394,7 +408,7 @@ export function initRoute(sb) {
         pulses.push({ obj: p, offset: i / 3 });
       }
 
-      /* 导览小人：沿金线从起点走到终点 */
+      /* 导览小人：沿路线从起点走到终点 */
       guide = buildGuide();
       guideStart = performance.now();
       group.add(guide);
@@ -407,7 +421,7 @@ export function initRoute(sb) {
     card.className = 'route-card';
     const title = document.createElement('div');
     title.className = 'rc-title';
-    title.textContent = '🧭 规划路线 · 金线动态导览';
+    title.textContent = '🧭 规划路线 · 地铁路线导览';
     const body = document.createElement('div');
     body.className = 'rc-body';
     body.innerHTML = spots.map((s, i) => {
