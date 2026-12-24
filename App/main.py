@@ -560,7 +560,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 f'<a href="http://127.0.0.1:{GUIDE_PORT}" target="_blank" style="display:block;text-align:center;padding:12px;background:var(--button-primary-background-fill);color:var(--button-primary-text-color);text-decoration:none;border-radius:8px;font-weight:bold;">🗺️ 打开西安 3D 地图</a>')
 
         # 🧭 创新点三：智能行程规划（画像 → 关联 → 预算 → 动态调整）
-        build_planner_panel()
+        build_planner_panel(guide_port=GUIDE_PORT)
 
         # 🌟 待办清单 (调用 skills_to_do_list)
         with gr.Accordion("📝 我的行程待办", open=False):

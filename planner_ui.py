@@ -29,34 +29,116 @@ PACE_MAP = {"轻松": "relaxed", "标准": "standard", "紧凑": "intensive"}
 TRANSPORT_CHOICES = ["公共交通", "步行", "打车", "自驾", "不限"]
 
 
-def route_link_md(itinerary, guide_port: int = 8999) -> str:
-    """从行程里按天、按顺序提取景点名，拼出 3D 沙盘金线路线链接。
+# 沙盘点位别名表（与 App/xian-guide/route.js 的 ALIASES 保持同步），
+# 用于判断行程里的景点能否在 3D 沙盘上落点。
+SPOT_ALIASES = {
+    'zhonglou': ['钟楼', '钟鼓楼', '市中心'],
+    'gulou': ['鼓楼'],
+    'shxbm': ['陕西历史博物馆', '陕历博', '省博', '历史博物馆'],
+    'dayanta': ['大雁塔', '大慈恩寺', '大雁塔北广场', '音乐喷泉'],
+    'bhc': ['大唐不夜城', '不夜城'],
+    'mixc': ['万象城', '电视塔', '生命之树'],
+    'shuyuanmen': ['书院门', '碑林', '碑林博物馆'],
+    'guangrensi': ['广仁寺'],
+    'xiaoyanta': ['小雁塔', '西安博物院', '荐福寺'],
+    'chenghuang': ['城隍庙', '都城隍庙'],
+    'qingzhensi': ['化觉巷清真大寺', '清真大寺', '清真寺'],
+    'nwu': ['西北大学', '西大'],
+    'xb': ['西安北站', '北站', '北客站', '高铁站'],
+    'rail': ['西安火车站', '火车站', '老火车站', '东站'],
+    'airport': ['咸阳机场', '西安咸阳机场', '咸阳国际机场', '国际机场', '机场'],
+    'yongningmen': ['永宁门', '南门', '南门城墙', '西安城墙', '明城墙', '西安明城墙', '城墙'],
+    'daminggong': ['大明宫', '大明宫遗址', '大明宫国家遗址公园'],
+    'furongyuan': ['大唐芙蓉园', '芙蓉园'],
+    'yongxingfang': ['永兴坊'],
+    'xingshansi': ['大兴善寺', '兴善寺'],
+    'qinglongsi': ['青龙寺'],
+    'xingqinggong': ['兴庆宫', '兴庆宫公园'],
+    'qujiangchi': ['曲江池', '曲江遗址公园', '曲江'],
+    'huiminjie': ['回民街', '北院门', '回坊'],
+    'bingmayong': ['兵马俑', '秦始皇兵马俑', '秦始皇帝陵'],
+    'huaqingchi': ['华清宫', '华清池', '骊山'],
+}
 
-    沙盘端 route.js 会读取 ?route= 参数，把各站用金色动态线串起来；
-    沙盘上没有点位的地点会被自动跳过并在卡片里注明。
-    """
+
+def resolve_spot(query):
+    """复刻沙盘 route.js 的匹配规则：精确 → 查询包含别名 → 别名包含查询。返回 id 或 None。"""
+    q = (query or '').strip()
+    if not q:
+        return None
+    for sid, names in SPOT_ALIASES.items():
+        if q == sid or q in names:
+            return sid
+    for sid, names in SPOT_ALIASES.items():
+        if any(n and n in q for n in names):
+            return sid
+    if len(q) >= 2:
+        for sid, names in SPOT_ALIASES.items():
+            if any(n and q in n for n in names):
+                return sid
+    return None
+
+
+def split_spots(itinerary):
+    """按天、按顺序提取景点名，分成沙盘可落点 / 暂无点位两组。"""
     if not isinstance(itinerary, dict):
-        return ""
+        return [], []
     names = [
-        s.get("name", "").strip()
-        for d in itinerary.get("days", [])
-        for s in d.get("stops", [])
-        if s.get("name")
+        s.get('name', '').strip()
+        for d in itinerary.get('days', [])
+        for s in d.get('stops', [])
+        if s.get('name')
     ]
+    matched, skipped = [], []
+    for n in names:
+        (matched if resolve_spot(n) else skipped).append(n)
+    return matched, skipped
+
+
+def _guide_url(names, guide_port):
     if not names:
-        return ""
-    url = f"http://127.0.0.1:{guide_port}/?route=" + quote(",".join(names))
+        return ''
+    return f"http://127.0.0.1:{guide_port}/?route=" + quote(",".join(names))
+
+
+def route_link_md(itinerary, guide_port: int = 8999) -> str:
+    """从行程提取景点，拼出 3D 沙盘金线路径链接，并标注沙盘落点情况。"""
+    matched, skipped = split_spots(itinerary)
+    if not matched:
+        return ''
+    url = _guide_url(matched, guide_port)
     btn_style = (
         "display:block;text-align:center;padding:12px;margin:6px 0;"
         "background:var(--button-primary-background-fill);color:var(--button-primary-text-color);"
         "text-decoration:none;border-radius:8px;font-weight:bold;"
     )
-    return (
-        "\n\n---\n"
+    parts = [
+        "\n\n---\n",
         f'<a class="guide-open-link" href="{url}" target="_blank" rel="noopener" style="{btn_style}">'
-        "🗺️ 在 3D 沙盘查看金线路线（点击新标签打开）</a>"
+        f"🗺️ 在 3D 沙盘查看路线（{len(matched)} 站已标注，新标签打开）</a>",
         '<div style="font-size:12px;opacity:.7;margin-top:4px;">'
-        "金色动态线按顺序串联各站，附序号标签与流动光点；沙盘无点位的地点会自动跳过。</div>"
+        "金色动态线按顺序串联各站，附序号标签与流动光点；地铁段按线路着色并标注线路号。</div>",
+    ]
+    if skipped:
+        parts.append(
+            '<div style="font-size:12px;opacity:.65;margin-top:3px;">'
+            "沙盘暂无点位、已跳过：" + "、".join(skipped[:6]) + "</div>"
+        )
+    return "\n".join(parts)
+
+
+def guide_preview_html(itinerary, guide_port: int = 8999) -> str:
+    """生成内嵌沙盘预览（iframe）；行程为空时返回空串。"""
+    matched, _ = split_spots(itinerary)
+    if not matched:
+        return ''
+    url = _guide_url(matched, guide_port)
+    return (
+        '<div style="margin:8px 0;">'
+        f'<iframe src="{url}" title="3D 沙盘路线预览" '
+        'style="width:100%;height:240px;border:1px solid var(--border-color-primary);'
+        'border-radius:12px;background:#0b1020;"></iframe>'
+        '</div>'
     )
 
 
@@ -103,6 +185,7 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
 
         plan_btn = gr.Button("🧭 生成行程", variant="primary")
         plan_md = gr.Markdown()
+        preview = gr.HTML()
         state = gr.State({"profile": {}, "itinerary": None})
 
         gr.Markdown("**💬 多轮补充需求**（例如：预算 800、两个学生、喜欢历史和美食）")
@@ -130,9 +213,10 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
             try:
                 it = plan_route(prof)
             except Exception as exc:  # 决策层异常不能拖垮页面
-                return f"❌ 生成失败：{exc}", {"profile": st.get("profile", {}), "itinerary": None}
+                return f"❌ 生成失败：{exc}", "", {"profile": st.get("profile", {}), "itinerary": None}
             st["itinerary"] = it
-            return format_plan_markdown(it) + route_link_md(it, guide_port), st
+            md = format_plan_markdown(it) + route_link_md(it, guide_port)
+            return md, guide_preview_html(it, guide_port), st
 
         def ui_need(text, st):
             st = st if isinstance(st, dict) else {}
@@ -149,7 +233,7 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
 
         plan_btn.click(ui_plan,
                        inputs=[days, pace, group, size, budget, interests, must, transport, special, state],
-                       outputs=[plan_md, state])
+                       outputs=[plan_md, preview, state])
         need_btn.click(ui_need, inputs=[need_text, state], outputs=[need_md, state])
 
         # 调整需要同时更新 state 里的行程，才能连续多轮调整
@@ -157,18 +241,18 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
             st = st if isinstance(st, dict) else {}
             it = st.get("itinerary")
             if not it:
-                return "请先点「生成行程」，再提调整意见。", st
+                return "请先点「生成行程」，再提调整意见。", "", st
             try:
                 it2, msgs = apply_feedback(it, text or "")
             except Exception as exc:
-                return f"❌ 调整失败：{exc}", st
+                return f"❌ 调整失败：{exc}", "", st
             st["itinerary"] = it2
             md = format_plan_markdown(it2) + route_link_md(it2, guide_port)
             if msgs:
                 md = "### 🔄 本次调整\n" + "\n".join("- " + m for m in msgs) + "\n\n" + md
-            return md, st
+            return md, guide_preview_html(it2, guide_port), st
 
-        adjust_btn.click(_adjust_both, inputs=[adjust_text, state], outputs=[plan_md, state])
+        adjust_btn.click(_adjust_both, inputs=[adjust_text, state], outputs=[plan_md, preview, state])
 
 
 if __name__ == "__main__":
