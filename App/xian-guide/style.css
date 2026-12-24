@@ -280,6 +280,23 @@ html,body{
 .tag-校园{ background:rgba(139,92,246,.13); color:#8b5cf6; }
 .tag-室内{ background:var(--line-2); color:var(--ink-2); }
 
+/* 分类筛选 chips */
+.chips{ display:flex; flex-wrap:wrap; gap:5px; padding:9px 10px 6px; border-bottom:1px solid var(--line-2); }
+.chip{
+  font-size:10.5px; line-height:1; padding:4px 10px; border-radius:999px;
+  border:1px solid var(--line); background:var(--line-2); color:var(--ink-2);
+  cursor:pointer; transition:background .15s ease, color .15s ease, border-color .15s ease;
+}
+.chip:hover{ background:var(--gold-soft); color:var(--gold); }
+.chip.on{ background:var(--gold); border-color:var(--gold); color:#fff; }
+
+/* 列表空状态 */
+.list-empty{ display:block; text-align:center; padding:28px 14px; color:var(--ink-3); cursor:default; }
+.list-empty:hover{ transform:none; background:transparent; }
+.list-empty .le-ic{ font-size:22px; margin-bottom:6px; }
+.list-empty b{ display:block; font-size:13px; font-weight:600; color:var(--ink-2); margin-bottom:4px; }
+.list-empty p{ font-size:11px; }
+
 /* ---------- 右上天气（时间轴下方，避开左下景点片区） ---------- */
 .wx{
   position:fixed; right:26px; top:124px; z-index:5;
@@ -639,5 +656,9 @@ html,body{
   font-size:12.5px; letter-spacing:.5px; pointer-events:none;
   opacity:0; transition:opacity .35s ease, transform .35s ease;
 }
-.welcome.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+.welcome.show{ opacity:1; transform:translateX(-50%) translateY(0); animation:welcomePulse 2.2s ease-in-out infinite; }
 .welcome.gone{ opacity:0; }
+@keyframes welcomePulse{
+  0%,100%{ box-shadow:var(--shadow); }
+  50%{ box-shadow:0 0 0 7px var(--gold-soft), var(--shadow); }
+}

@@ -2052,6 +2052,19 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     while (p && !p.userData.id) p = p.parent;
     return p ? p.userData.id : null;
   }
+
+  /* 悬停高亮：模型轻微放大；与点击选中的 active 互不干扰 */
+  function applyHoverScale(id, on) {
+    const o = objs.find((q) => q.id === id);
+    if (o) o.group.scale.setScalar(on ? 1.07 : 1);
+  }
+  function setHover(id) {
+    if (hovered === id) return;
+    if (hovered) applyHoverScale(hovered, false);
+    hovered = id;
+    if (hovered) applyHoverScale(hovered, true);
+    if (api.onHover) api.onHover(hovered);
+  }
   function select(id) {
     if (!id) return;
     active = id;
@@ -2059,10 +2072,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     if (api.onSelect) api.onSelect(id);
   }
   canvas.addEventListener('pointermove', (ev) => {
-    const prev = hovered;
-    hovered = pickAt(ev.clientX, ev.clientY);
+    setHover(pickAt(ev.clientX, ev.clientY));
     canvas.style.cursor = hovered ? 'pointer' : 'grab';
-    if (hovered !== prev && api.onHover) api.onHover(hovered);
   });
   canvas.addEventListener('click', (ev) => {
     const id = pickAt(ev.clientX, ev.clientY);
@@ -2463,6 +2474,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   return {
     scene, camera, renderer, controls,
     focus, resetView, setMode, select,
+    hover(id) { if (id) setHover(id); },
+    leaveHover() { setHover(null); },
     setTime, setAutoTime, setWeather,
     // 路线模块用：按景点 id 取世界坐标（与建筑放置共用 GEO + project，保证金线精确落在建筑旁）
     getSpotPos(id) {

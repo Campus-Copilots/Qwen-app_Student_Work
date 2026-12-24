@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>长安沙盘 · 大学生西安游览指南</title>
 <link rel="icon" type="image/png" href="Campus_Copilot.png">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 
 <body>
@@ -59,6 +59,7 @@
 
 <aside class="spots">
   <div class="spots-hd"><b>景点</b><small>点击定位</small></div>
+  <div class="chips" id="chips"></div>
   <ul id="spotsList"></ul>
 </aside>
 
@@ -89,7 +90,7 @@
 <div class="cards" id="cards"></div>
 <button class="cards-hide" id="cardsHide" type="button" style="display:none">收起列表 ✕</button>
 <div class="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 点模型看详情 · Esc 关闭</div>
-<div class="welcome" id="welcomeTip">👋 欢迎来到长安沙盘，点击左侧景点或模型，查看照片与介绍</div>
+<div class="welcome" id="welcomeTip">👋 点击左侧景点，或直接点沙盘模型，查看照片与介绍</div>
 <div class="metro-legend" id="metroLegend">
   <div class="ml-hd">地铁示意</div>
   <div class="ml-grid">
@@ -112,7 +113,7 @@
 
 <script type="module">
 import { LANDMARKS } from './data.js?v=9';
-import { createCity, EXTRA_SPOTS } from './city.js?v=52';
+import { createCity, EXTRA_SPOTS } from './city.js?v=53';
 import { watchWeather, PRESETS } from './weather.js?v=7';
 import { initRoute } from './route.js?v=12';
 
@@ -170,7 +171,7 @@ function openPanel(id, tab = 'intro') {
   curTab = tab;
   pTitle.textContent = d.name;
   pSub.textContent = d.sub || '';
-  if (d.photo) { pPhoto.src = d.photo; pPhoto.alt = d.name; pPhoto.style.display = 'block'; }
+  if (d.photo) { pPhoto.src = d.photo; pPhoto.alt = d.name; pPhoto.style.display = 'block'; pPhoto.onerror = () => { pPhoto.style.display = 'none'; }; }
   else { pPhoto.removeAttribute('src'); pPhoto.style.display = 'none'; }
 
   // 简模点位 / 校园：展示简介段落（没有美食/交通子数据）
@@ -291,27 +292,93 @@ const ALL_SPOTS = [
 
 function spotTags(id) { return SPOT_TAGS[id] || []; }
 
+/* 照片加载失败兜底：换成带首字的占位块，避免裂图 */
+function imgFallback(el, name) {
+  const ph = document.createElement('span');
+  ph.className = el.classList.contains('spot-photo') ? 'photo-ph' : 'thumb thumb-ph';
+  ph.textContent = (name || '?').charAt(0);
+  el.replaceWith(ph);
+}
+
+const listItems = [];   // { id, li, tags, kw, simple }
+let divHead = null;
+let activeChip = 'all';
+
 ALL_SPOTS.forEach((d, i) => {
+  const tags = spotTags(d.id);
   if (i === LANDMARKS.length) {
-    const head = document.createElement('li');
-    head.className = 'spot-div';
-    head.innerHTML = '<span>周边地标 · 校园</span>';
-    spotsList.appendChild(head);
+    divHead = document.createElement('li');
+    divHead.className = 'spot-div';
+    divHead.innerHTML = '<span>周边地标 · 校园</span>';
+    spotsList.appendChild(divHead);
   }
   const li = document.createElement('li');
   li.dataset.id = d.id;
   li.classList.add('cat-' + d.cat);
   if (d.simple && !d.campus) li.classList.add('is-simple');
   const no = String(d.simple ? i - LANDMARKS.length + 1 : i + 1).padStart(2, '0');
+  const safeName = d.name.replace(/'/g, '');
   const thumb = d.photo
-    ? '<img class="thumb" src="' + d.photo + '" alt="" loading="lazy">'
+    ? '<img class="thumb" src="' + d.photo + '" alt="" loading="lazy" onerror="imgFallback(this,\'' + safeName + '\')">'
     : '<span class="thumb thumb-ph">' + d.name.charAt(0) + '</span>';
-  const tags = spotTags(d.id).map((t) => '<i class="tag tag-' + t + '">' + t + '</i>').join('');
+  const tagsHtml = tags.map((t) => '<i class="tag tag-' + t + '">' + t + '</i>').join('');
   li.innerHTML = '<span class="no">' + no + '</span>' + thumb +
-    '<span class="meta"><span class="nm-row"><b class="nm">' + d.name + '</b><span class="tags">' + tags + '</span></span>' +
+    '<span class="meta"><span class="nm-row"><b class="nm">' + d.name + '</b><span class="tags">' + tagsHtml + '</span></span>' +
     '<span class="sb">' + (d.sub || '') + '</span></span>';
   li.onclick = () => { sb.select(d.id); };
+  li.onmouseenter = () => { sb.hover(d.id); };
+  li.onmouseleave = () => { sb.leaveHover(); };
   spotsList.appendChild(li);
+  listItems.push({
+    id: d.id, li, tags, simple: d.simple,
+    kw: (d.name + ' ' + d.sub + ' ' + tags.join(' ')).toLowerCase(),
+  });
+});
+
+/* 关键词 + 分类筛选 */
+const CHIPS = ['all', '历史', '美食', '寺庙', '夜景', '免费', '枢纽', '园林'];
+const chipsBox = document.getElementById('chips');
+
+function matchItem(it) {
+  if (activeChip !== 'all' && !it.tags.includes(activeChip)) return false;
+  const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  if (!q) return true;
+  return it.kw.includes(q);
+}
+
+function renderList() {
+  let mainVisible = 0, simpleVisible = 0;
+  listItems.forEach((it) => {
+    const ok = matchItem(it);
+    it.li.style.display = ok ? '' : 'none';
+    if (ok) (it.simple ? simpleVisible++ : mainVisible++);
+  });
+  if (divHead) divHead.style.display = simpleVisible ? '' : 'none';
+  let empty = spotsList.querySelector('.list-empty');
+  if (mainVisible + simpleVisible === 0) {
+    if (!empty) {
+      empty = document.createElement('li');
+      empty.className = 'list-empty';
+      spotsList.appendChild(empty);
+    }
+    empty.innerHTML = '<div class="le-ic">🔍</div><b>没有匹配的景点</b><p>换个关键词，或清除上方分类筛选</p>';
+    empty.style.display = '';
+  } else if (empty) {
+    empty.style.display = 'none';
+  }
+}
+
+CHIPS.forEach((c) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip' + (c === 'all' ? ' on' : '');
+  b.textContent = c === 'all' ? '全部' : c;
+  b.onclick = () => {
+    activeChip = c;
+    chipsBox.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b));
+    renderList();
+  };
+  chipsBox.appendChild(b);
 });
 
 function highlightSpot(id) {
@@ -320,7 +387,7 @@ function highlightSpot(id) {
   });
 }
 sb.onSelect = (id) => { highlightSpot(id); openPanel(id, 'intro'); };
-sb.onHover = (id) => { if (id) highlightSpot(id); };
+sb.onHover = (id) => { highlightSpot(id); };
 
 /* ===================== 4. 搜索：AI 回答 + 本地卡片 ===================== */
 const cardsHide = document.getElementById('cardsHide');
@@ -400,16 +467,19 @@ async function askAi(q) {
   }
 }
 
+const searchInput = document.getElementById('searchInput');
 function doSearch() {
-  const q = document.getElementById('searchInput').value.trim();
+  const q = searchInput.value.trim();
   cardsBox.innerHTML = '';
+  renderList();
   if (!q) { aiBox.style.display = 'none'; cardsHide.style.display = 'none'; return; }
   doLocalSearch(q);
   cardsHide.style.display = 'block';
   askAi(q);
 }
 document.getElementById('searchBtn').onclick = doSearch;
-document.getElementById('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+searchInput.addEventListener('input', () => renderList());
 
 /* ===================== 5. 日景 / 夜景 / 时间流动 ===================== */
 const modeBtn = document.getElementById('modeBtn');
