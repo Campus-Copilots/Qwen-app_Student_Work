@@ -4,7 +4,7 @@
 // 智能行程规划（planner_ui.py）生成行程后会自动给出带路线参数的链接。
 import * as THREE from 'three';
 import { LANDMARKS } from './data.js?v=9';
-import { EXTRA_SPOTS } from './city.js?v=53';
+import { EXTRA_SPOTS } from './city.js?v=54';
 
 /* 规划/口语里常见的叫法 -> 沙盘景点 id */
 const ALIASES = [

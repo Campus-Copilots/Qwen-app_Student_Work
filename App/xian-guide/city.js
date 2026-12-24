@@ -1877,6 +1877,80 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   /* 树林已按街区、公园与丘坡布点完成 */
 
+  /* ---------- 道路车辆：轿车 / 出租 / 公交，沿主次路排布的行驶示意 ---------- */
+  const carList = [];
+  function carOk(x, z) {
+    if (nearClearLandmark(x, z, 25)) return false;   // 不压景点模型与台基
+    if (inCampus(x, z, 0.5)) return false;
+    if (inPark(x, z, 0.9)) return false;
+    if (nearMetro(x, z, 0.6)) return false;
+    if (nearCurveRoad(x, z, 0.35)) return false;
+    return true;
+  }
+  // 路口避让：纵向路的车离横向路、横向路的车离纵向路留出路口空当
+  const nearCrossZ = (z) => zLines.some(({ z: lz }) => Math.abs(z - lz) < 1.2);
+  const nearCrossX = (x) => xLines.some(({ x: lx }) => Math.abs(x - lx) < 1.2);
+  const carColors = [0xf5f3ee, 0xe2e4e8, 0xc4c9d1, 0x9aa1ab, 0x6b7280, 0x35507a, 0x9c3b34, 0x7a8f6a];
+  const pushCar = (x, z, yaw, type) => {
+    const roll = rnd();
+    const kind = type || (roll < 0.08 ? 'taxi' : (roll < 0.13 ? 'bus' : 'car'));
+    const color = kind === 'taxi' ? 0xe8b13a
+      : kind === 'bus' ? (rnd() < 0.5 ? 0xe8e6df : 0x5a8f6a)
+      : carColors[(rnd() * carColors.length) | 0];
+    carList.push({ x, z, yaw, kind, color });
+  };
+  xLines.forEach(({ x: lx, w }) => {                 // 纵向路：车沿 z 方向走
+    const gap = w === wideRoadW ? 4.4 : 6.2;
+    const prob = w === wideRoadW ? 0.8 : 0.5;
+    for (let z = coreZN + 2.0; z < coreZS - 1.8; z += gap) {
+      if (nearCrossZ(z) || rnd() > prob) continue;
+      const lane = (rnd() < 0.5 ? -1 : 1) * w * 0.22;
+      const cx = lx + lane, cz = z + rr(-0.7, 0.7);
+      if (!carOk(cx, cz)) continue;
+      pushCar(cx, cz, (rnd() < 0.5 ? 1 : -1) * Math.PI / 2);
+    }
+  });
+  zLines.forEach(({ z: lz, w }) => {                 // 横向路：车沿 x 方向走
+    const gap = w === wideRoadW ? 4.4 : 6.2;
+    const prob = w === wideRoadW ? 0.8 : 0.5;
+    for (let x = -coreX + 2.0; x < coreX - 1.8; x += gap) {
+      if (nearCrossX(x) || rnd() > prob) continue;
+      const lane = (rnd() < 0.5 ? -1 : 1) * w * 0.22;
+      const cx = x + rr(-0.7, 0.7), cz = lz + lane;
+      if (!carOk(cx, cz)) continue;
+      pushCar(cx, cz, rnd() < 0.5 ? 0 : Math.PI);
+    }
+  });
+  if (carList.length) {
+    const carBodyGeo = new THREE.BoxGeometry(1, 1, 1); carBodyGeo.translate(0, 0.5, 0);
+    const carCabGeo = new THREE.BoxGeometry(1, 1, 1); carCabGeo.translate(0, 0.5, 0);
+    const carBodyMat = makeMat({ day: 0xffffff, night: 0x46505c }, { rough: 0.55, metal: 0.15 });
+    const carCabMat = makeMat({ day: 0x2c3a46, night: 0x141c26 }, { rough: 0.3, metal: 0.3 });
+    const bodyInst = new THREE.InstancedMesh(carBodyGeo, carBodyMat, carList.length);
+    const cabInst = new THREE.InstancedMesh(carCabGeo, carCabMat, carList.length);
+    carList.forEach((c, i) => {
+      const bus = c.kind === 'bus';
+      const L = bus ? 1.25 : 0.62;
+      const W = bus ? 0.32 : 0.30;
+      const BH = bus ? 0.36 : 0.18;
+      const CH = bus ? 0.19 : 0.14;
+      qYaw.setFromAxisAngle(Y_AXIS, c.yaw);
+      vPos.set(c.x, 0.10, c.z);
+      vScl.set(L, BH, W);
+      m4.compose(vPos, qYaw, vScl); bodyInst.setMatrixAt(i, m4);
+      cTint.setHex(c.color); bodyInst.setColorAt(i, cTint);
+      vPos.set(c.x, 0.10 + BH, c.z);
+      vScl.set(L * (bus ? 0.92 : 0.6), CH, W * 0.86);
+      m4.compose(vPos, qYaw, vScl); cabInst.setMatrixAt(i, m4);
+    });
+    bodyInst.instanceMatrix.needsUpdate = true;
+    cabInst.instanceMatrix.needsUpdate = true;
+    if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
+    bodyInst.castShadow = true;
+    world.add(bodyInst);
+    world.add(cabInst);
+  }
+
   /* ---------- 地标 ---------- */
   const objs = [];
   const pickables = [];
@@ -2491,6 +2565,6 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     set onSelect(fn) { api.onSelect = fn; },
     set onHover(fn) { api.onHover = fn; },
     objects: objs,
-    stats: { buildings: boxes.length, trees: treePts.length, plateW: PW, plateD: PD },
+    stats: { buildings: boxes.length, trees: treePts.length, cars: carList.length, plateW: PW, plateD: PD },
   };
 }
