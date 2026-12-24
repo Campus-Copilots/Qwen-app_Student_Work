@@ -2468,6 +2468,13 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     scene, camera, renderer, controls,
     focus, resetView, setMode, select,
     setTime, setAutoTime, setWeather,
+    // 路线模块用：按景点 id 取世界坐标（与建筑放置共用 GEO + project，保证金线精确落在建筑旁）
+    getSpotPos(id) {
+      const g = GEO[id];
+      if (!g) return null;
+      const [x, z] = project(g[0], g[1]);
+      return { x, z };
+    },
     blur() { active = null; },
     get mode() { return curMode; },
     get time() { return tod; },

@@ -103,6 +103,7 @@
 import { LANDMARKS } from './data.js?v=7';
 import { createCity, EXTRA_SPOTS } from './city.js?v=38';
 import { watchWeather, PRESETS } from './weather.js?v=7';
+import { initRoute } from './route.js?v=5';
 
 /* ===================== 1. 建场景（真实地图底 + 真实建筑轮廓） ===================== */
 const loadingEl = document.getElementById('loading');
@@ -117,6 +118,9 @@ const sb = await createCity({
 });
 
 window.__city = sb;   // 方便在控制台调镜头
+
+/* ===================== 1.5 规划路线 · 金线动态导览（?route=景点1,景点2,...） ===================== */
+initRoute(sb);
 
 /* ===================== 2. 详情面板 ===================== */
 const TABS = [['food', '美食'], ['transport', '交通'], ['intro', '简介'], ['ask', '提问']];

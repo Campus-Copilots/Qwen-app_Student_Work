@@ -13,6 +13,7 @@
 也可以单独跑 demo：python planner_ui.py
 """
 import re
+from urllib.parse import quote
 
 import gradio as gr
 
@@ -26,6 +27,29 @@ GROUP_LABELS = ["朋友结伴", "情侣", "独自", "家庭"]
 GROUP_MAP = {"朋友结伴": "friends", "情侣": "couple", "独自": "solo", "家庭": "family"}
 PACE_MAP = {"轻松": "relaxed", "标准": "standard", "紧凑": "intensive"}
 TRANSPORT_CHOICES = ["公共交通", "步行", "打车", "自驾", "不限"]
+
+
+def route_link_md(itinerary, guide_port: int = 8999) -> str:
+    """从行程里按天、按顺序提取景点名，拼出 3D 沙盘金线路线链接。
+
+    沙盘端 route.js 会读取 ?route= 参数，把各站用金色动态线串起来；
+    沙盘上没有点位的地点会被自动跳过并在卡片里注明。
+    """
+    if not isinstance(itinerary, dict):
+        return ""
+    names = [
+        s.get("name", "").strip()
+        for d in itinerary.get("days", [])
+        for s in d.get("stops", [])
+        if s.get("name")
+    ]
+    if not names:
+        return ""
+    url = f"http://127.0.0.1:{guide_port}/?route=" + quote(",".join(names))
+    return (
+        "\n\n---\n🗺️ **[在 3D 沙盘查看金线路线](" + url + ")**"
+        "（新标签页打开：金色动态线按顺序串联各站，附序号标签与流动光点）"
+    )
 
 
 def _build_profile(days, pace_label, group_label, size, budget, interests, must_text,
@@ -48,8 +72,11 @@ def _build_profile(days, pace_label, group_label, size, budget, interests, must_
     }
 
 
-def build_planner_panel(open_: bool = False):
-    """在 Gradio Blocks 上下文里调用，生成「智能行程规划」面板。"""
+def build_planner_panel(open_: bool = False, guide_port: int = 8999):
+    """在 Gradio Blocks 上下文里调用，生成「智能行程规划」面板。
+
+    guide_port：3D 沙盘服务端口（main.py 的 GUIDE_PORT），用于生成金线路线链接。
+    """
     with gr.Accordion("🧭 智能行程规划（动态决策）", open=open_):
         gr.Markdown("填 4 项 → 生成行程 + 预算区间；下方可以多轮补充需求 / 提调整要求。")
 
@@ -97,7 +124,7 @@ def build_planner_panel(open_: bool = False):
             except Exception as exc:  # 决策层异常不能拖垮页面
                 return f"❌ 生成失败：{exc}", {"profile": st.get("profile", {}), "itinerary": None}
             st["itinerary"] = it
-            return format_plan_markdown(it), st
+            return format_plan_markdown(it) + route_link_md(it, guide_port), st
 
         def ui_need(text, st):
             st = st if isinstance(st, dict) else {}
@@ -128,7 +155,7 @@ def build_planner_panel(open_: bool = False):
             except Exception as exc:
                 return f"❌ 调整失败：{exc}", st
             st["itinerary"] = it2
-            md = format_plan_markdown(it2)
+            md = format_plan_markdown(it2) + route_link_md(it2, guide_port)
             if msgs:
                 md = "### 🔄 本次调整\n" + "\n".join("- " + m for m in msgs) + "\n\n" + md
             return md, st
