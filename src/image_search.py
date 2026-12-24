@@ -88,6 +88,86 @@ def to_public_result(item: dict, root: Path) -> dict:
 
 
 # ---------------------------------------------------------------
+# 最终结果的「覆盖 / 多样性」选择
+# ---------------------------------------------------------------
+def _spot_group(item: dict, spots: Sequence[str]) -> Optional[str]:
+    """返回图片所属的、用户点名的景点（与 reranker 的 _match_spot 同口径）。"""
+    name = item.get("spot_name") or ""
+    for s in spots:
+        if not s:
+            continue
+        if name == s or (name and (name in s or s in name)):
+            return s
+    return None
+
+
+# 用户只是要看“这个地方长什么样”时，文创商品和原始帖里的“示意图”不是
+# 建筑本身的照片，不能拿来充数。只在 overall（纯地标图片）查询里做这层
+# 保守过滤；像“回民街有什么小吃”这种 specific 查询仍可使用示意美食图。
+_INCIDENTAL_SCENES = {"文创商品"}
+
+
+def _is_incidental_image(item: dict) -> bool:
+    if item.get("scene_type") in _INCIDENTAL_SCENES:
+        return True
+    label = f"{item.get('image_name') or ''} {item.get('description') or ''}"
+    return "示意" in label
+
+
+def _image_subject_text(item: dict) -> str:
+    """候选图片里可以用来核对“具体演出/专名”的文字。"""
+    tags = item.get("tags") or []
+    return " ".join([
+        str(item.get("image_name") or ""),
+        str(item.get("description") or ""),
+        str(item.get("scene_type") or ""),
+        str(item.get("image_type") or ""),
+        " ".join(str(t) for t in tags),
+    ])
+
+
+def _select_top_results(ranked: Sequence[dict], intent: dict, top_k: int) -> List[dict]:
+    """在已按相关性排好序的候选中，选出最终 top_k。
+
+    * 一次只问一个景点 / 泛推荐 → 保持原排序，不做任何干预
+      （实测「肉夹馍长什么样」这类问题强行换景点会降低准确度）。
+    * 一次问多个景点（如「城墙和兵马俑的图片」）→ 保证每个有图的景点
+      至少有一张进入结果，再把剩余名额按相关度回填；顺序仍按原相关度。
+    """
+    top_k = max(0, int(top_k))
+    if top_k == 0 or not ranked:
+        return []
+
+    spots = intent.get("spots") or []
+    limit = min(top_k, len(ranked))
+    chosen: List[dict] = []
+    chosen_ids = set()
+
+    if len(spots) > 1:
+        # 每个被点名且有候选的景点，各取一张最相关的
+        for s in spots:
+            for x in ranked:
+                if x.get("image_id") in chosen_ids:
+                    continue
+                if _spot_group(x, [s]):
+                    chosen.append(x)
+                    chosen_ids.add(x.get("image_id"))
+                    break
+    # 名额没用完 → 按原相关度补齐（如果 chosen 已多于 top_k，后面会截断）
+    for x in ranked:
+        if len(chosen) >= limit:
+            break
+        i = x.get("image_id")
+        if i not in chosen_ids:
+            chosen.append(x)
+            chosen_ids.add(i)
+
+    # 输出顺序始终回到相关度顺序（不因“凑景点”把低分图顶到第一位）
+    chosen_ids = {x.get("image_id") for x in chosen[:limit]}
+    return [x for x in ranked if x.get("image_id") in chosen_ids][:limit]
+
+
+# ---------------------------------------------------------------
 # 主引擎
 # ---------------------------------------------------------------
 class ImageSearchEngine:
@@ -154,8 +234,13 @@ class ImageSearchEngine:
                 knowledge_records = None
 
         intent = self.analyzer.analyze(query, previous=previous_intent)
+        requested_count = intent.get("requested_count")
         out = {"query": query, "intent": intent, "results": [],
                "meta": {"clip_used": False, "clip_error": None, "candidates": 0}}
+        if requested_count:
+            # 用户点名“给我两张…”就以用户为准；没点名才用调用方的默认 top_k
+            top_k = int(requested_count)
+            out["meta"]["requested_count"] = int(requested_count)
 
         if not intent.get("needs_image"):
             out["meta"]["reason"] = "no_image_needed"
@@ -166,6 +251,19 @@ class ImageSearchEngine:
         if not candidates:
             out["meta"]["reason"] = "no_candidates"
             return out
+
+        # “长恨歌图片”这类点名了具体演出/专名的问法：候选必须在图片自身
+        # 的名称/描述/标签里真的出现这个专名。否则“活动演出”只会召回
+        # 音乐喷泉等其它演出，不能拿它们冒充。没有就停止，不退回泛场景图。
+        named_subjects = intent.get("named_subjects") or []
+        if named_subjects:
+            candidates = [x for x in candidates
+                          if any(s in _image_subject_text(x) for s in named_subjects)]
+            out["meta"]["candidates"] = len(candidates)
+            out["meta"]["subject_guard"] = "filtered_to_named_subject"
+            if not candidates:
+                out["meta"]["reason"] = "named_subject_not_in_library"
+                return out
 
         clip_on = self.use_clip if use_clip is None else use_clip
         sims: Dict[str, float] = {}
@@ -202,7 +300,14 @@ class ImageSearchEngine:
             out["meta"]["time_guard"] = "filtered_to_requested_time"
             ranked = matched
 
-        ranked = ranked[:max(0, int(top_k))]
+        if intent.get("query_type") == "overall":
+            # 纯“XX的图片/长什么样”问题：不要拿纪念品、展牌示意图当景点照片
+            primary = [x for x in ranked if not _is_incidental_image(x)]
+            if primary:
+                out["meta"]["quality_guard"] = "filtered_incidental_images"
+                ranked = primary
+
+        ranked = _select_top_results(ranked, intent, top_k)
         out["results"] = [to_public_result(x, self.root) for x in ranked]
         out["meta"]["returned"] = len(out["results"])
         return out
