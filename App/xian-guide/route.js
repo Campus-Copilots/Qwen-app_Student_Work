@@ -4,7 +4,7 @@
 // 智能行程规划（planner_ui.py）生成行程后会自动给出带路线参数的链接。
 import * as THREE from 'three';
 import { LANDMARKS } from './data.js?v=7';
-import { EXTRA_SPOTS } from './city.js?v=38';
+import { EXTRA_SPOTS } from './city.js?v=40';
 
 /* 规划/口语里常见的叫法 -> 沙盘景点 id */
 const ALIASES = [
@@ -20,6 +20,9 @@ const ALIASES = [
   ['chenghuang', ['城隍庙', '都城隍庙']],
   ['qingzhensi', ['化觉巷清真大寺', '清真大寺', '清真寺']],
   ['nwu', ['西北大学', '西大']],
+  ['xb', ['西安北站', '北站', '北客站', '高铁站']],
+  ['rail', ['西安火车站', '火车站', '老火车站', '东站']],
+  ['airport', ['咸阳机场', '西安咸阳机场', '咸阳国际机场', '国际机场', '机场']],
 ];
 
 function resolveSpot(query) {

@@ -27,8 +27,9 @@ import {
   buildZhonglou, buildShaanxiMuseum, buildDayanta, buildTangMall, buildMixc,
   buildGulou, buildShuyuanmen, buildGuangrensi, buildXiaoyanta,
   buildChenghuang, buildQingzhensi, buildTvTower, buildCampus,
+  buildNorthStation, buildRailStation, buildAirport,
   bx, roofPyramid,
-} from './build.js?v=10';
+} from './build.js?v=11';
 
 export const U = 50;        // 1 沙盘单位 = 50 米（水平）
 export const EXAG = 12;
@@ -50,6 +51,9 @@ export const GEO = {
   qingzhensi: [34.26230, 108.93960],   // 化觉巷清真大寺
   tv:         [34.19780, 108.94720],   // 西部之光电视塔（万象城西北侧一路之隔）
   nwu:        [34.18950, 108.90750],   // 西北大学长安校区（沙盘左下角示意位）
+  xb:         [34.27600, 108.93500],   // 西安北站（北郊示意位）
+  rail:       [34.27000, 108.99500],   // 西安火车站（东北示意位）
+  airport:    [34.27200, 108.88800],   // 西安咸阳国际机场（西北示意位）
 };
 
 const WALL = { south: 34.2490, north: 34.2732, west: 108.9228, east: 108.9675 };
@@ -74,6 +78,12 @@ export const EXTRA_SPOTS = [
       '沙盘位置说明：长安校区实际在长安区郭杜教育科技产业开发区，离城墙景区较远；为了方便和市区景点放在同一张沙盘上看，这里按展示效果放在左下角并适当拉近了距离（非真实比例位置）。',
       '交通参考（按真实校区）：可乘地铁 2 号线到韦曲南站后换乘公交，或乘多路公交到西北大学长安校区站下车。',
     ] },
+  { id: 'xb', name: '西安北站', sub: '高铁枢纽 · 北郊', simple: true,
+    note: '徐兰、西银、西渝等高铁的始发终到站，地铁 2 号线、14 号线直达，是外地同学来西安最主要的铁路门户。沙盘放在北侧示意位，非真实比例。' },
+  { id: 'rail', name: '西安火车站', sub: '普速枢纽 · 老城东北', simple: true,
+    note: '陇海、侯西等普速列车主要停靠站，离明城墙东北角不远，地铁 4 号线可达。沙盘放在东北示意位，非真实比例。' },
+  { id: 'airport', name: '咸阳国际机场', sub: '航空枢纽 · 西北远郊', simple: true,
+    note: '西安咸阳国际机场 T2/T3 航站楼，机场城际线连接北站与市区，航班进出西安的门户。实际在咸阳方向远郊，沙盘放在西北角示意位，非真实比例。' },
 ];
 
 /* ============================ 1. 配色（日 / 夜） ============================ */
@@ -1971,6 +1981,9 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     xiaoyanta:  { m: () => buildXiaoyanta(makeMat, C),   icon: 5.2, hx: 6.2 },
     chenghuang: { m: () => buildChenghuang(makeMat, C),  icon: 3.8, hx: 6.0 },
     qingzhensi: { m: () => buildQingzhensi(makeMat, C),  icon: 3.8, hx: 6.0 },
+    xb:         { m: () => buildNorthStation(makeMat, C), icon: 7.0, hx: 5.5 },
+    rail:       { m: () => buildRailStation(makeMat, C),  icon: 6.0, hx: 5.8 },
+    airport:    { m: () => buildAirport(makeMat, C),      icon: 7.0, hx: 5.8 },
   };
   Object.entries(simpleSpec).forEach(([id, s]) => {
     const g = s.m();
