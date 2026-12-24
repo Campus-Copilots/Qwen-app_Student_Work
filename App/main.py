@@ -358,6 +358,149 @@ custom_css = """
 .custom-scroll::-webkit-scrollbar-track {
     background: transparent !important;
 }
+
+/* ===== 相关图片：响应式卡片网格（src/image_answer.py 输出） ===== */
+.xg-gallery {
+    margin: 14px 0 2px;
+    padding: 12px;
+    border: 1px solid var(--border-color-primary, #e5e7eb);
+    border-radius: 14px;
+    background: var(--background-fill-secondary, #f8fafc);
+    box-sizing: border-box;
+    max-width: 760px;
+}
+
+.xg-gallery-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.xg-gallery-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--body-text-color, #1f2937);
+    letter-spacing: .2px;
+}
+
+.xg-gallery-mark {
+    display: inline-block;
+    width: 4px;
+    height: 15px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #2563eb, #38bdf8);
+}
+
+.xg-gallery-count {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, .08);
+    color: var(--body-text-color-subdued, #64748b);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.xg-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    align-items: stretch;
+}
+
+.xg-gallery-card {
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, .22) !important;
+    border-radius: 11px !important;
+    background: var(--background-fill-primary, #ffffff) !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 14px rgba(15, 23, 42, .05);
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.xg-gallery-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, .12);
+}
+
+.xg-gallery-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: #eef2f7;
+}
+
+/* 覆盖 Gradio 对聊天区图片的通用样式，保证画幅一致 */
+.xg-gallery-media img {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    object-fit: cover;
+    object-position: center;
+    background: #eef2f7;
+}
+
+/* 竖图完整展示，不裁主体 */
+.xg-gallery-media.is-portrait img {
+    object-fit: contain;
+}
+
+.xg-gallery-cap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 0 !important;
+    padding: 8px 10px 9px;
+    line-height: 1.35;
+    text-align: left;
+}
+
+.xg-gallery-spot {
+    display: block;
+    overflow: hidden;
+    color: var(--body-text-color, #1f2937);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.xg-gallery-meta {
+    display: block;
+    overflow: hidden;
+    color: var(--body-text-color-subdued, #64748b);
+    font-size: 11px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.xg-gallery-note {
+    margin-top: 8px;
+    color: var(--body-text-color-subdued, #94a3b8);
+    font-size: 10.5px;
+    line-height: 1.3;
+}
+
+@media (max-width: 760px) {
+    .xg-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 430px) {
+    .xg-gallery { padding: 10px; }
+    .xg-gallery-grid { grid-template-columns: 1fr; }
+}
 """
 
 # 🌟 css 传纯 CSS（不带 <style> 标签），Gradio 6 里通过 launch() 注入，只此一处
@@ -387,8 +530,6 @@ with gr.Blocks(title="Campus Copilot") as demo:
             delete_chat_btn = gr.Button("🗑️ 删除选中对话", variant="stop", size="sm")
             gr.Markdown("---")
 
-        # 🌟 外观模式选择器；其 js_on_load 在页面挂载时常驻监听，检测到行程生成出的
-        # 沙盘金线路线链接（8999/?route=...）就在新标签自动打开，被拦截时结果内仍有按钮可点。
         gr.HTML("""
         <div style="margin-bottom:15px;">
             <label style="font-size:0.9rem; font-weight:bold; color:var(--body-text-color-subdued); margin-bottom:5px; display:block;">🎨 界面外观模式</label>
@@ -403,28 +544,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 <option value="dark">🌙 暗色模式</option>
             </select>
         </div>
-        """,
-        js_on_load=r"""
-        if (!window.__guideAutoInit) {
-          window.__guideAutoInit = true;
-          var lastUrl = '';
-          function extractUrl () {
-            var html = document.documentElement.innerHTML;
-            var m = html.match(/https?:\/\/127\.0\.0\.1:\d+\/\?route=[^"'"<>]+/);
-            return m ? m[0] : null;
-          }
-          function tryOpen () {
-            var u = extractUrl();
-            if (u && u !== lastUrl) {
-              lastUrl = u;
-              try { window.open(u, '_blank', 'noopener'); } catch (e) {}
-            }
-          }
-          setInterval(tryOpen, 1000);
-          new MutationObserver(tryOpen).observe(document.documentElement, { childList: true, subtree: true });
-        }
-        """
-    )
+        """)
 
         gr.Markdown("### 🌤️ 今日天气")
         weather_box = gr.HTML(value=render_sidebar_weather())
@@ -440,7 +560,7 @@ with gr.Blocks(title="Campus Copilot") as demo:
                 f'<a href="http://127.0.0.1:{GUIDE_PORT}" target="_blank" style="display:block;text-align:center;padding:12px;background:var(--button-primary-background-fill);color:var(--button-primary-text-color);text-decoration:none;border-radius:8px;font-weight:bold;">🗺️ 打开西安 3D 地图</a>')
 
         # 🧭 创新点三：智能行程规划（画像 → 关联 → 预算 → 动态调整）
-        build_planner_panel(guide_port=GUIDE_PORT)
+        build_planner_panel()
 
         # 🌟 待办清单 (调用 skills_to_do_list)
         with gr.Accordion("📝 我的行程待办", open=False):
