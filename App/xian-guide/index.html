@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>长安沙盘 · 大学生西安游览指南</title>
 <link rel="icon" type="image/png" href="Campus_Copilot.png">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 
 <body>
@@ -61,6 +61,7 @@
 
 <div class="panel" id="panel" role="dialog" aria-modal="false">
   <div class="panel-hd">
+    <img id="pPhoto" class="spot-photo" alt="">
     <div><h2 id="pTitle"></h2><small id="pSub"></small></div>
     <button class="close" id="pClose" type="button" aria-label="关闭">✕</button>
   </div>
@@ -100,10 +101,10 @@
 </script>
 
 <script type="module">
-import { LANDMARKS } from './data.js?v=7';
-import { createCity, EXTRA_SPOTS } from './city.js?v=41';
+import { LANDMARKS } from './data.js?v=8';
+import { createCity, EXTRA_SPOTS } from './city.js?v=42';
 import { watchWeather, PRESETS } from './weather.js?v=7';
-import { initRoute } from './route.js?v=7';
+import { initRoute } from './route.js?v=8';
 
 /* ===================== 1. 建场景（真实地图底 + 真实建筑轮廓） ===================== */
 const loadingEl = document.getElementById('loading');
@@ -127,6 +128,7 @@ const TABS = [['food', '美食'], ['transport', '交通'], ['intro', '简介'], 
 const panel   = document.getElementById('panel');
 const pTitle  = document.getElementById('pTitle');
 const pSub    = document.getElementById('pSub');
+const pPhoto  = document.getElementById('pPhoto');
 const pBody   = document.getElementById('pBody');
 const tabsBox = document.getElementById('tabs');
 const cardsBox = document.getElementById('cards');
@@ -144,6 +146,8 @@ function openPanel(id, tab = 'intro') {
   curTab = tab;
   pTitle.textContent = d.name;
   pSub.textContent = d.sub || '';
+  if (d.photo) { pPhoto.src = d.photo; pPhoto.alt = d.name; pPhoto.style.display = 'block'; }
+  else { pPhoto.removeAttribute('src'); pPhoto.style.display = 'none'; }
 
   // 简模点位 / 校园：展示简介段落（没有美食/交通子数据）
   if (d.simple) {

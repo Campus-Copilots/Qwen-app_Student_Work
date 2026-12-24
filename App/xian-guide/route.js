@@ -3,8 +3,8 @@
 //   http://127.0.0.1:8999/?route=钟楼,陕西历史博物馆,大雁塔,大唐不夜城
 // 智能行程规划（planner_ui.py）生成行程后会自动给出带路线参数的链接。
 import * as THREE from 'three';
-import { LANDMARKS } from './data.js?v=7';
-import { EXTRA_SPOTS } from './city.js?v=41';
+import { LANDMARKS } from './data.js?v=8';
+import { EXTRA_SPOTS } from './city.js?v=42';
 
 /* 规划/口语里常见的叫法 -> 沙盘景点 id */
 const ALIASES = [
@@ -81,10 +81,65 @@ function makeLabel(text) {
   return sp;
 }
 
+/* 沿路线行走的导览小人（基础几何体拼装，脚底为组原点） */
+function buildGuide() {
+  const g = new THREE.Group();
+  const std = (color, rough = 0.85, metal = 0.05) =>
+    new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const skin = std(0xf0c9a0);
+  const shirt = std(0x2563a8, 0.8);
+  const pants = std(0x33383f, 0.9);
+  const cap = std(0xd8412f, 0.7);
+
+  // 贴地影子
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.46, 20),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  g.add(shadow);
+
+  // 腿
+  const legGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.85, 10);
+  const legL = new THREE.Mesh(legGeo, pants); legL.position.set(-0.17, 0.425, 0);
+  const legR = new THREE.Mesh(legGeo, pants); legR.position.set(0.17, 0.425, 0);
+  g.add(legL, legR);
+
+  // 身体
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 1.15, 14), shirt);
+  torso.position.y = 1.42;
+  g.add(torso);
+
+  // 手臂
+  const armGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.8, 10);
+  const armL = new THREE.Mesh(armGeo, shirt); armL.position.set(-0.44, 1.45, 0);
+  const armR = new THREE.Mesh(armGeo, shirt); armR.position.set(0.44, 1.45, 0);
+  g.add(armL, armR);
+
+  // 头
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), skin);
+  head.position.y = 2.32;
+  g.add(head);
+
+  // 帽子
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.2, 18), cap);
+  hat.position.y = 2.56;
+  g.add(hat);
+  const hatTop = new THREE.Mesh(new THREE.SphereGeometry(0.3, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), cap);
+  hatTop.position.y = 2.56;
+  g.add(hatTop);
+
+  g.userData.parts = { legL, legR, armL, armR };
+  return g;
+}
+
 export function initRoute(sb) {
   let group = null;      // 路线整体（金线 + 光点 + 标签）
   let curve = null;
   let pulses = [];
+  let guide = null;      // 沿路线行走的导览小人
+  let guideStart = 0;
   let rafId = 0;
   let card = null;
 
@@ -100,6 +155,7 @@ export function initRoute(sb) {
       });
     }
     group = null; curve = null; pulses = [];
+    guide = null; guideStart = 0;
     cancelAnimationFrame(rafId);
     if (card) { card.remove(); card = null; }
     if (!keepUrl) {
@@ -181,6 +237,11 @@ export function initRoute(sb) {
         group.add(p);
         pulses.push({ obj: p, offset: i / 3 });
       }
+
+      /* 导览小人：沿金线从起点走到终点 */
+      guide = buildGuide();
+      guideStart = performance.now();
+      group.add(guide);
     }
 
     sb.scene.add(group);
@@ -227,6 +288,23 @@ export function initRoute(sb) {
           const s = 1 + 0.18 * Math.sin(t * 6 + p.offset * 6.28);
           p.obj.scale.setScalar(s);
         });
+      }
+      if (curve && guide) {
+        const DUR = 36;                                   // 整条路线约 36 秒走完
+        const el = (performance.now() - guideStart) / 1000;
+        const u = Math.min(1, el / DUR);
+        const pos = curve.getPointAt(u);
+        const ahead = curve.getPointAt(Math.min(1, u + 0.01));
+        guide.position.set(pos.x, 0.15, pos.z);
+        guide.lookAt(ahead.x, guide.position.y, ahead.z);
+        const moving = u < 1;
+        const parts = guide.userData.parts;
+        const swing = moving ? Math.sin(t * 9) * 0.5 : 0;
+        parts.legL.rotation.x = swing;
+        parts.legR.rotation.x = -swing;
+        parts.armL.rotation.x = -swing;
+        parts.armR.rotation.x = swing;
+        guide.position.y = 0.15 + (moving ? Math.abs(Math.sin(t * 9)) * 0.07 : 0);
       }
     }
     animate();
