@@ -660,6 +660,16 @@ html,body{
 }
 .rc-close:hover{ background:rgba(255,215,106,.14); }
 
+/* 地铁出行方案 */
+.rc-metro{ margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,215,106,.25); display:flex; flex-direction:column; gap:8px; }
+.rc-metro-title{ font-weight:700; color:#ffd76a; font-size:12.5px; }
+.rc-leg{ display:flex; flex-direction:column; gap:4px; }
+.rc-leg-head{ font-size:12px; opacity:.92; }
+.rc-line{ display:flex; align-items:center; gap:7px; font-size:11.5px; padding-left:10px; }
+.rc-line i{ flex:none; width:10px; height:10px; border-radius:3px; display:inline-block; }
+.rc-transfer{ opacity:.85; }
+.rc-leg-walk{ font-size:11.5px; padding-left:10px; opacity:.8; }
+
 /* ---------- 首次引导气泡 ---------- */
 .welcome{
   position:fixed; left:50%; bottom:120px; transform:translateX(-50%) translateY(6px);

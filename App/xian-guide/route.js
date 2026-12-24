@@ -4,7 +4,7 @@
 // 智能行程规划（planner_ui.py）生成行程后会自动给出带路线参数的链接。
 import * as THREE from 'three';
 import { LANDMARKS } from './data.js?v=9';
-import { EXTRA_SPOTS } from './city.js?v=59';
+import { EXTRA_SPOTS, METRO_LINES, BOUNDS, U } from './city.js?v=60';
 
 /* 规划/口语里常见的叫法 -> 沙盘景点 id */
 const ALIASES = [
@@ -49,6 +49,136 @@ function resolveSpot(query) {
   const id = hit[0];
   const d = LANDMARKS.find((x) => x.id === id) || EXTRA_SPOTS.find((x) => x.id === id);
   return { id, name: d ? d.name : q };
+}
+
+/* ===================== 地铁线网：站点坐标 / 换乘 BFS ===================== */
+const _rad = (d) => (d * Math.PI) / 180;
+const _midLat = (BOUNDS.north + BOUNDS.south) / 2;
+const _Wmet = (BOUNDS.east - BOUNDS.west) * 111320 * Math.cos(_rad(_midLat));
+const _Dmet = (BOUNDS.north - BOUNDS.south) * 111320;
+const _PW = _Wmet / U, _PD = _Dmet / U;
+function _projectLocal(lat, lon) {
+  const x = ((lon - BOUNDS.west) / (BOUNDS.east - BOUNDS.west) - 0.5) * _PW;
+  const z = ((BOUNDS.north - lat) / (BOUNDS.north - BOUNDS.south) - 0.5) * _PD;
+  return { x, z };
+}
+
+const stationMap = new Map();
+METRO_LINES.forEach((ln) => {
+  ln.stops.forEach(([nm, la, lo, inter]) => {
+    let st = stationMap.get(nm);
+    if (!st) {
+      st = { name: nm, lat: la, lon: lo, lines: [], inter: !!inter };
+      const p = _projectLocal(la, lo);
+      st.x = p.x; st.z = p.z;
+      stationMap.set(nm, st);
+    }
+    st.lines.push({ id: ln.id, name: ln.name, color: ln.color });
+  });
+});
+
+// 景点 → 最近/同名地铁站（站名须在上方线网内；无地铁覆盖的留空，走步行接驳）
+const SPOT_METRO = {
+  zhonglou: '钟楼', gulou: '钟楼', huiminjie: '钟楼', shuyuanmen: '钟楼', qingzhensi: '钟楼',
+  shxbm: '小寨', dayanta: '大雁塔', bhc: '大雁塔',
+  mixc: '电视塔', xiaoyanta: '南稍门', chenghuang: '广济街', yongningmen: '永宁门',
+  furongyuan: '大唐芙蓉园', qinglongsi: '青龙寺', xingshansi: '吉祥村',
+  qujiangchi: '曲江池西', yongxingfang: '大差市',
+};
+
+// 线网邻接表（同线相邻站相连，同名站天然换乘）
+const _adj = new Map();
+const _link = (a, b) => {
+  if (a === b) return;
+  if (!_adj.has(a)) _adj.set(a, new Set());
+  if (!_adj.has(b)) _adj.set(b, new Set());
+  _adj.get(a).add(b); _adj.get(b).add(a);
+};
+METRO_LINES.forEach((ln) => {
+  for (let i = 0; i < ln.stops.length - 1; i++) _link(ln.stops[i][0], ln.stops[i + 1][0]);
+});
+
+function bfsStationPath(from, to) {
+  if (!stationMap.has(from) || !stationMap.has(to)) return null;
+  if (from === to) return [from];
+  const prev = new Map(); const seen = new Set([from]); const q = [from];
+  while (q.length) {
+    const c = q.shift();
+    if (c === to) break;
+    (_adj.get(c) || []).forEach((n) => {
+      if (!seen.has(n)) { seen.add(n); prev.set(n, c); q.push(n); }
+    });
+  }
+  if (!seen.has(to)) return null;
+  const path = [to];
+  while (path[0] !== from) path.unshift(prev.get(path[0]));
+  return path;
+}
+
+function _lineBetween(a, b) {
+  const sa = stationMap.get(a), sb = stationMap.get(b);
+  if (!sa || !sb) return null;
+  const la = sa.lines.map((l) => l.id), lb = sb.lines.map((l) => l.id);
+  const id = la.find((x) => lb.includes(x));
+  return sa.lines.find((l) => l.id === id) || null;
+}
+
+// 相邻景点间的地铁出行方案
+function metroLeg(aId, bId) {
+  const aS = SPOT_METRO[aId], bS = SPOT_METRO[bId];
+  if (!aS || !bS) return { type: 'walk', text: '地铁不便直达，建议步行或打车接驳' };
+  if (aS === bS) return { type: 'walk', text: '两景点相邻，步行可达' };
+  const path = bfsStationPath(aS, bS);
+  if (!path) return { type: 'walk', text: '地铁不便直达，建议步行或打车接驳' };
+  if (path.length === 1) {
+    const line = stationMap.get(aS).lines[0];
+    return { type: 'ride', segments: [{ line, from: aS, to: bS }] };
+  }
+  const segments = [];
+  let curLine = _lineBetween(path[0], path[1]);
+  let segFrom = path[0];
+  for (let i = 1; i < path.length - 1; i++) {
+    const nextLine = _lineBetween(path[i], path[i + 1]);
+    if (nextLine && curLine && nextLine.id !== curLine.id) {
+      segments.push({ line: curLine, from: segFrom, to: path[i] });
+      segFrom = path[i]; curLine = nextLine;
+    }
+  }
+  segments.push({ line: curLine, from: segFrom, to: path[path.length - 1] });
+  return { type: 'ride', segments };
+}
+
+// 路线卡片里的地铁出行方案（HTML 字符串）
+function metroLegHTML(spots) {
+  if (spots.length < 2) return '';
+  const legs = [];
+  let prevEnd = null, prevLineId = null;
+  for (let i = 0; i < spots.length - 1; i++) {
+    const leg = metroLeg(spots[i].id, spots[i + 1].id);
+    const head = (i + 1) + '. ' + spots[i].name + ' → ' + spots[i + 1].name;
+    let inner = '';
+    if (leg.type === 'walk') {
+      inner = '<div class="rc-leg-walk">🚶 ' + leg.text + '</div>';
+    } else {
+      inner = leg.segments.map((seg, k) => {
+        const c = '#' + seg.line.color.toString(16).padStart(6, '0');
+        let transfer = k > 0 ? '<span class="rc-transfer">⇄ ' + seg.from + ' 换乘 · </span>' : '';
+        if (k === 0 && prevEnd === seg.from && prevLineId && seg.line.id !== prevLineId) {
+          transfer = '<span class="rc-transfer">⇄ ' + seg.from + ' 换乘 · </span>';
+        }
+        return '<div class="rc-line"><i style="background:' + c + '"></i>' +
+          transfer + seg.line.name + ' ' + seg.from + ' → ' + seg.to + '</div>';
+      }).join('');
+    }
+    legs.push('<div class="rc-leg"><div class="rc-leg-head">' + head + '</div>' + inner + '</div>');
+    if (leg.type === 'ride') {
+      const last = leg.segments[leg.segments.length - 1];
+      prevEnd = last.to; prevLineId = last.line.id;
+    } else {
+      prevEnd = null; prevLineId = null;
+    }
+  }
+  return '<div class="rc-metro"><div class="rc-metro-title">🚇 地铁出行方案</div>' + legs.join('') + '</div>';
 }
 
 /* 序号 + 名称的悬浮标签（Canvas Sprite，免 DOM 投影同步） */
@@ -189,6 +319,17 @@ export function initRoute(sb) {
       const p = sb.getSpotPos(s.id);
       return new THREE.Vector3(p.x, 2.4, p.z);
     });
+    // 曲线拐点：相邻景点先走到地铁站，沿地铁线串联到下一站
+    const curvePts = [];
+    spots.forEach((s) => {
+      const p = sb.getSpotPos(s.id);
+      curvePts.push(new THREE.Vector3(p.x, 2.4, p.z));
+      const mName = SPOT_METRO[s.id];
+      if (mName && stationMap.has(mName)) {
+        const st = stationMap.get(mName);
+        curvePts.push(new THREE.Vector3(st.x, 2.4, st.z));
+      }
+    });
 
     /* 每站：金色圆珠 + 序号标签 */
     spots.forEach((s, i) => {
@@ -211,7 +352,7 @@ export function initRoute(sb) {
 
     /* 金线：外发光管 + 亮金内核 */
     if (pts.length >= 2) {
-      curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.6);
+      curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.6);
       const segs = Math.max(120, pts.length * 60);
       const glow = new THREE.Mesh(
         new THREE.TubeGeometry(curve, segs, 1.25, 8, false),
@@ -265,6 +406,9 @@ export function initRoute(sb) {
       '</div>';
     }).join('');
     card.appendChild(title); card.appendChild(body);
+    const metroWrap = document.createElement('div');
+    metroWrap.innerHTML = metroLegHTML(spots);
+    if (metroWrap.firstChild) body.appendChild(metroWrap.firstChild);
     if (skipped.length) {
       const tip = document.createElement('div');
       tip.className = 'rc-tip';

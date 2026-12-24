@@ -422,7 +422,7 @@ function blobNoise(u, v) {
   return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
 }
 
-const METRO_LINES = [  {
+export const METRO_LINES = [  {
     id: 'L1', name: '1号线', color: 0x7f9fc4,
     stops: [
       ['玉祥门', 34.2668, 108.9145], ['洒金桥', 34.2665, 108.9285],
