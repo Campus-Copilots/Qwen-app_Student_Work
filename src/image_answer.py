@@ -99,7 +99,9 @@ def render_images_html(results: list, root: Optional[str | Path] = None,
         items.append(
             '<figure class="xg-gallery-card">'
             f'<div class="{media_cls}"><img src="{uri}" alt="{alt}" loading="lazy" '
-            'referrerpolicy="no-referrer"></div>'
+            'referrerpolicy="no-referrer" '
+            "onerror=\"this.dataset.loadError='1';console.error('[xg-gallery] 图片加载失败',this.alt||'未知图片')\">"
+            '</div>'
             '<figcaption class="xg-gallery-cap">'
             f'<span class="xg-gallery-spot" title="{html.escape(spot, quote=True)}">'
             f'{html.escape(spot)}</span>{meta_html}'
