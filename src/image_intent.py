@@ -313,6 +313,11 @@ class ImageIntentAnalyzer:
                 if not matched_kw:
                     scene_types = list(previous["scene_types"])
                     inherited = True
+            # "西安有哪些好玩的博物馆？" → "给我来几张图片"：
+            # 追问没提主题时，把上一轮的主题词（博物/公园/寺）一并继承
+            if not topic_terms and previous.get("topic_terms"):
+                topic_terms = list(previous["topic_terms"])
+                inherited = True
 
         # 「音乐喷泉」「步行街」等词本身就是景点名的一部分（大雁塔北广场（音乐喷泉））：
         # 这类命中不是用户额外点名的场景，不能拿去硬过滤其它一起问到的景点。
@@ -393,8 +398,9 @@ class ImageIntentAnalyzer:
         conf = round(min(conf, 1.0), 2)
 
         clip_query = q
-        if inherited and spots:
-            clip_query = " ".join(spots) + " " + q  # 补上上一轮的地点
+        if inherited and (spots or topic_terms):
+            # 补上上一轮继承下来的地点/主题，CLIP 语义排序才有上下文
+            clip_query = " ".join(spots + topic_terms) + " " + q
 
         return {
             "query": q,

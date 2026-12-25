@@ -128,12 +128,17 @@ def render_images_html(results: list, root: Optional[str | Path] = None,
 def build_image_answer(query: str, knowledge_records=None, top_k: int = 3,
                        project_root: Optional[str | Path] = None,
                        db_path: Optional[str | Path] = None,
-                       status_out: Optional[dict] = None) -> str:
+                       status_out: Optional[dict] = None,
+                       context_queries: Optional[list] = None) -> str:
     """一条问题 → 图片 HTML（没有相关图片 / 任何异常 → ""）。
 
     status_out 是给调用方（llm_client）用的可选状态字典：例如用户明确
     想看图、但图库没有符合条件的结果时，调用方需要把这一点告诉模型，
     让它如实说明，而不是承诺发图或假装已经展示。
+
+    context_queries 是本轮之前的最近几条用户消息（按时间正序）：
+    用于"给我来几张图片"这类追问——从里面找回最近一次带有
+    景点/场景/主题/时段约束的问题，作为上一轮意图传给分析器继承。
     """
     if status_out is not None:
         status_out.clear()
@@ -144,8 +149,19 @@ def build_image_answer(query: str, knowledge_records=None, top_k: int = 3,
             eng = ImageSearchEngine(db_path=db_path, project_root=project_root,
                                     use_clip=True, embedder=_get_embedder())
             try:
+                previous_intent = None
+                for prev_q in reversed(list(context_queries or [])):
+                    prev_q = (prev_q or "").strip()
+                    if not prev_q:
+                        continue
+                    it = eng.analyzer.analyze(prev_q)
+                    if (it.get("spots") or it.get("scene_types")
+                            or it.get("topic_terms") or it.get("time_of_day")):
+                        previous_intent = it
+                        break
                 out = eng.search(query or "", top_k=top_k,
-                                 knowledge_records=knowledge_records or None)
+                                 knowledge_records=knowledge_records or None,
+                                 previous_intent=previous_intent)
             finally:
                 eng.close()
         intent = out.get("intent") or {}
@@ -163,13 +179,15 @@ def build_image_answer(query: str, knowledge_records=None, top_k: int = 3,
                 "reason": meta.get("reason"),
                 "candidates": meta.get("candidates", 0),
                 "image_captions": captions,
+                "inherited": bool(intent.get("inherited")),
             })
         req_count = intent.get("requested_count")
         html_str = render_images_html(results, project_root or _ROOT,
                                       requested_count=req_count)
         print(f"[Image] needs={intent.get('needs_image')} "
               f"results={len(results)} html_len={len(html_str)} "
-              f"clip_used={meta.get('clip_used')}")
+              f"clip_used={meta.get('clip_used')} "
+              f"inherited={intent.get('inherited')}")
         return html_str
     except Exception as e:                 # 图片挂了绝不能拖垮文字回答
         print(f"[Image] 跳过：{type(e).__name__}: {e}")

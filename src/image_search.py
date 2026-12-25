@@ -90,6 +90,12 @@ def to_public_result(item: dict, root: Path) -> dict:
 # ---------------------------------------------------------------
 # 最终结果的「覆盖 / 多样性」选择
 # ---------------------------------------------------------------
+# 工具类聚合相册：为"住宿推荐""怎么去"这类专门问题服务，
+# 不是景点内容。用户没点名任何约束的泛化求图（"给我几张图片"且
+# 无上下文）时，不能拿这些封面截图、路人实拍来凑数。
+_UTILITY_SPOTS = {"西安综合", "西安住宿", "西安交通"}
+
+
 def _spot_group(item: dict, spots: Sequence[str]) -> Optional[str]:
     """返回图片所属的、用户点名的景点（与 reranker 的 _match_spot 同口径）。"""
     name = item.get("spot_name") or ""
@@ -318,6 +324,19 @@ class ImageSearchEngine:
 
             ranked = [x for x in ranked if _topic_hit(x)]
             out["meta"]["topic_guard"] = "filtered_to_requested_topic"
+
+        # 完全没有约束的泛化求图（"给我几张图片"且无上下文可继承）：
+        # 工具类聚合相册（综合/住宿/交通）不出场，避免拿路人实拍、
+        # 封面截图凑数。点了对应主题/场景的查询不受此限。
+        if (intent.get("query_type") == "generic"
+                and not intent.get("spots")
+                and not intent.get("scene_types")
+                and not intent.get("topic_terms")
+                and not intent.get("time_of_day")
+                and not intent.get("named_subjects")):
+            ranked = [x for x in ranked
+                      if (x.get("spot_name") or "") not in _UTILITY_SPOTS]
+            out["meta"]["utility_guard"] = "filtered_utility_buckets"
 
         if intent.get("query_type") == "overall":
             # 纯“XX的图片/长什么样”问题：不要拿纪念品、展牌示意图当景点照片

@@ -927,11 +927,27 @@ def generate_reply(message, history, model_choice, api_key):
         if user_text:
             try:
                 from src.image_answer import build_image_answer
+                # 取本轮之前的最近几条用户消息，给“给我来几张图片”这类
+                # 追问提供上下文（继承上一轮的景点/场景/主题约束）
+                context_queries = []
+                for item in reversed(history or []):
+                    role, content = "", ""
+                    if isinstance(item, dict):
+                        role, content = item.get("role", ""), get_history_text(item)
+                    elif isinstance(item, (list, tuple)) and len(item) == 2:
+                        # main.py 传入的是 (role, content) 二元组
+                        role, content = str(item[0] or ""), get_history_text(item[1])
+                    if role == "user" and content.strip():
+                        context_queries.append(content.split("\n📎")[0].strip())
+                    if len(context_queries) >= 6:
+                        break
+                context_queries.reverse()
                 image_html = build_image_answer(
                     user_text,
                     knowledge_records=_LAST_FAQ_DOCS,
                     top_k=3,
                     status_out=image_status,
+                    context_queries=context_queries,
                 )
                 if image_html:
                     print(f"[Image] 已附上图片，HTML 字符数：{len(image_html)}")
@@ -1016,7 +1032,10 @@ def generate_reply(message, history, model_choice, api_key):
 
 【回答规则】
 
-1. 优先使用与用户问题直接相关的知识库资料。
+1. 回答中涉及的景点名称、展馆展品、门票、交通、开放时间等事实性内容，
+只能来自本次提供的知识库资料；知识库里没有的景点不要推荐，
+知识库没有的细节不要凭印象补充（包括展品名、景色描述等）。
+知识库没有准确答案时，如实说明"暂时没有查到"，不要编造。
 2. 可以综合不同类型的数据回答问题。
 3. 旅游地点信息和消费信息可以结合，用于回答某个景点的游玩成本。
 4. 地点关联和交通信息可以结合，用于规划游览路线。
@@ -1086,10 +1105,15 @@ def generate_reply(message, history, model_choice, api_key):
                     f"系统本次实际附加的图片卡片图注是：{_captions}。"
                     "提到图片、判断昼夜或场景时必须以这些图注为准；"
                     "图注没有的时段/场景不要猜，也不能把白天的配图说成夜景。"
+                    "严禁自己另写“相关图片”清单、图注或图片名称——"
+                    "上面没有列出的景点和描述一律视为不存在，不得编造；"
+                    "如确需提及图片，只能原样使用上面列出的图注文字。"
                 )
             system_prompt += (
                 "\n\n【图片说明】系统已经为本题从本地已审核图片库检索到相关图片，"
-                "会在回答末尾自动附加。正文中不要再输出任何图片、Markdown 图片或 <img> 标签。"
+                "会在回答末尾自动附加（卡片自带真实图注）。"
+                "正文中不要再输出任何图片、Markdown 图片或 <img> 标签，"
+                "也不要再用文字罗列“相关图片”清单——图片清单由系统统一展示。"
                 "你能正常展示系统配图，不要说“无法发图片/不能展示图片”。"
                 + _count_rule +
                 _caption_rule +
