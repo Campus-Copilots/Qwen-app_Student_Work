@@ -130,7 +130,9 @@ def build_features(cand: dict, intent: dict, *,
     tod = intent.get("time_of_day")
     if tod:
         ctod = cand.get("time_of_day") or ""
-        f["time"] = 1.0 if ctod == tod else (0.25 if ctod in ("未确认", "", None) else 0.0)
+        # 时段必须严格一致：不能把「未确认」的白天照片当成夜景图的一张
+        # （例如「钟楼晚上好看吗」曾把白天钟楼和冰箱贴文创图配给夜景问题）。
+        f["time"] = 1.0 if ctod == tod else 0.0
 
     terms = _terms(intent)
     f["tag"] = _tag_score(cand, terms)

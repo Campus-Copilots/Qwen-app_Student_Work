@@ -43,9 +43,44 @@ def _thumb_data_uri(path: str | Path, max_side: int = 640, quality: int = 78) ->
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+def _is_portrait(path: str | Path) -> bool:
+    """竖图不要用 object-fit:cover 裁切（会裁掉画面主体），改用 contain 完整展示。"""
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            return im.height > im.width
+    except Exception:
+        return False
+
+
+def _caption_parts(r: dict) -> tuple[str, str]:
+    """生成卡片图注：地点 + 场景/时段标签（不展示内部 image_id 与匹配分）。"""
+    spot = (r.get("spot_name") or "").strip()
+    if not spot or spot == "西安美食":
+        # 「西安美食」不是地名，这种图用图片名更有信息量
+        name = (r.get("image_name") or "").strip()
+        if name:
+            spot = name.split("·")[-1].strip() or "西安"
+    if not spot:
+        spot = "西安"
+    bits = []
+    scene = (r.get("scene_type") or "").strip()
+    if scene and scene not in ("其他", "未确认"):
+        bits.append(scene)
+    tod = (r.get("time_of_day") or "").strip()
+    if tod and tod not in ("未确认", "其他") and tod not in bits:
+        bits.append(tod)
+    return spot, " · ".join(bits)
+
+
 def render_images_html(results: list, root: Optional[str | Path] = None,
-                       width: int = 300) -> str:
-    """把 ImageSearchEngine.search()["results"] 渲染成 HTML（含图注/得分）。"""
+                       width: int = 300,
+                       requested_count: Optional[int] = None) -> str:
+    """把 ImageSearchEngine.search()["results"] 渲染成响应式图片卡片。
+
+    参数 width 仅为兼容旧调用保留；排版现在由 App/main.py 的 .xg-gallery
+    样式表统一控制（3 列网格、4:3 画幅、圆角卡片、竖图完整展示）。
+    """
     if not results:
         return ""
     root = Path(root or _ROOT)
@@ -57,28 +92,51 @@ def render_images_html(results: list, root: Optional[str | Path] = None,
         except Exception as e:            # 单张坏了跳过，不影响其它
             print(f"[Image] 缩略图失败 {r.get('image_id')}: {e}")
             continue
-        cap = f"{r.get('spot_name') or ''} · {r.get('scene_type') or ''}".strip(" ·")
-        alt = html.escape(cap, quote=True)
-        meta = html.escape(f"{r.get('image_id')} · 匹配分 {r.get('score')}", quote=True)
+        spot, meta = _caption_parts(r)
+        alt = html.escape((spot + " " + meta).strip(), quote=True)
+        media_cls = "xg-gallery-media is-portrait" if _is_portrait(ap) else "xg-gallery-media"
+        meta_html = ('<span class="xg-gallery-meta">' + html.escape(meta) + "</span>") if meta else ""
         items.append(
-            '<div style="display:inline-block;width:%dpx;margin:6px 10px 6px 0;'
-            'vertical-align:top;">'
-            '<img src="%s" alt="%s" width="%d" referrerpolicy="no-referrer" '
-            'style="border-radius:8px;display:block;">'
-            '<div style="font-size:12px;color:#555;margin-top:2px;">%s</div>'
-            '<div style="font-size:11px;color:#999;">%s</div>'
-            '</div>' % (width, uri, alt, width, html.escape(cap), meta))
+            '<figure class="xg-gallery-card">'
+            f'<div class="{media_cls}"><img src="{uri}" alt="{alt}" loading="lazy" '
+            'referrerpolicy="no-referrer" '
+            "onerror=\"this.dataset.loadError='1';console.error('[xg-gallery] 图片加载失败',this.alt||'未知图片')\">"
+            '</div>'
+            '<figcaption class="xg-gallery-cap">'
+            f'<span class="xg-gallery-spot" title="{html.escape(spot, quote=True)}">'
+            f'{html.escape(spot)}</span>{meta_html}'
+            "</figcaption></figure>"
+        )
     if not items:
         return ""
-    return ('\n\n<div style="margin-top:10px;">'
-            '<div style="font-weight:bold;margin-bottom:4px;">🖼 相关图片（独立图片库）</div>'
-            '<div>' + "".join(items) + '</div></div>\n')
+    count = len(items)
+    note = "图片来自本地已审核的西安景点图片库"
+    if requested_count and count < int(requested_count):
+        note += f" · 符合条件的已审核图片只有 {count} 张"
+    return (
+        '\n\n<div class="xg-gallery" role="group" aria-label="相关图片">'
+        '<div class="xg-gallery-head">'
+        '<span class="xg-gallery-title"><span class="xg-gallery-mark"></span>相关图片</span>'
+        f'<span class="xg-gallery-count">{count} 张</span>'
+        "</div>"
+        '<div class="xg-gallery-grid">' + "".join(items) + "</div>"
+        f'<div class="xg-gallery-note">{html.escape(note)}</div>'
+        "</div>\n"
+    )
 
 
 def build_image_answer(query: str, knowledge_records=None, top_k: int = 3,
                        project_root: Optional[str | Path] = None,
-                       db_path: Optional[str | Path] = None) -> str:
-    """一条问题 → 图片 HTML（没有相关图片 / 任何异常 → ""）。"""
+                       db_path: Optional[str | Path] = None,
+                       status_out: Optional[dict] = None) -> str:
+    """一条问题 → 图片 HTML（没有相关图片 / 任何异常 → ""）。
+
+    status_out 是给调用方（llm_client）用的可选状态字典：例如用户明确
+    想看图、但图库没有符合条件的结果时，调用方需要把这一点告诉模型，
+    让它如实说明，而不是承诺发图或假装已经展示。
+    """
+    if status_out is not None:
+        status_out.clear()
     try:
         from src.image_search import ImageSearchEngine
 
@@ -90,13 +148,33 @@ def build_image_answer(query: str, knowledge_records=None, top_k: int = 3,
                                  knowledge_records=knowledge_records or None)
             finally:
                 eng.close()
-        html_str = render_images_html(out.get("results") or [], project_root or _ROOT)
-        print(f"[Image] needs={out['intent'].get('needs_image')} "
-              f"results={len(out.get('results') or [])} html_len={len(html_str)} "
-              f"clip_used={out['meta'].get('clip_used')}")
+        intent = out.get("intent") or {}
+        results = out.get("results") or []
+        meta = out.get("meta") or {}
+        if status_out is not None:
+            captions = []
+            for r in results:
+                spot, label = _caption_parts(r)
+                captions.append((spot + (" · " + label if label else "")).strip())
+            status_out.update({
+                "needs_image": bool(intent.get("needs_image")),
+                "returned": len(results),
+                "requested_count": intent.get("requested_count"),
+                "reason": meta.get("reason"),
+                "candidates": meta.get("candidates", 0),
+                "image_captions": captions,
+            })
+        req_count = intent.get("requested_count")
+        html_str = render_images_html(results, project_root or _ROOT,
+                                      requested_count=req_count)
+        print(f"[Image] needs={intent.get('needs_image')} "
+              f"results={len(results)} html_len={len(html_str)} "
+              f"clip_used={meta.get('clip_used')}")
         return html_str
     except Exception as e:                 # 图片挂了绝不能拖垮文字回答
         print(f"[Image] 跳过：{type(e).__name__}: {e}")
+        if status_out is not None:
+            status_out["error"] = f"{type(e).__name__}: {e}"
         return ""
 
 

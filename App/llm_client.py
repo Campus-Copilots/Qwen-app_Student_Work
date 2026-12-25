@@ -1,5 +1,6 @@
 import traceback
 import os
+import re
 import sys
 import base64
 import mimetypes
@@ -15,6 +16,58 @@ from http import HTTPStatus
 # =========================================================
 
 IS_STOPPED = False
+
+
+_GALLERY_DIV_START = re.compile(
+    r'<div\b[^>]*\bclass\s*=\s*(["\'])xg-gallery\1[^>]*>',
+    re.IGNORECASE
+)
+_DIV_TAG = re.compile(r'</?div\b[^>]*>', re.IGNORECASE)
+
+
+def strip_image_gallery_blocks(text: str) -> str:
+    """删除系统配图卡片（xg-gallery）的整块 HTML。
+
+    图片卡片只应出现在当前轮最终回复的末尾。如果只删除 <img>，会留下没有
+    图片的卡片外壳；如果上一轮的卡片 HTML 被放进历史再传给模型，模型还可能
+    复述这段外壳，导致后续回复出现空卡片。这里按 div 嵌套层级完整移除卡片。
+    """
+    if not text:
+        return text
+    parts = []
+    pos = 0
+    while True:
+        match = _GALLERY_DIV_START.search(text, pos)
+        if not match:
+            break
+        parts.append(text[pos:match.start()])
+        depth = 1
+        for tag in _DIV_TAG.finditer(text, match.end()):
+            depth += -1 if tag.group(0).startswith("</") else 1
+            if depth == 0:
+                pos = tag.end()
+                break
+        else:
+            pos = len(text)
+            break
+    parts.append(text[pos:])
+    return "".join(parts)
+
+
+def strip_model_images(text: str) -> str:
+    """去掉模型自行输出的图片标签/Markdown 图片。
+
+    配图只由 src.image_answer 的本地已审核图片库负责；旧 FAQ 链接和模型
+    自行生成的图片链接都可能图文不符，不能留在最终回答里。
+    """
+    if not text:
+        return text
+    # 先在图片标签之前删除完整卡片：仅删除 <img> 会留下空的 gallery 卡片。
+    text = strip_image_gallery_blocks(text)
+    text = re.sub(r"<img\b[^>]*>", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    # 清理删除图片后留下的连续空行（正文段落最多保留一个空行）
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 _PROJECT_ROOT = os.path.dirname(
     os.path.dirname(os.path.abspath(__file__))
@@ -382,12 +435,6 @@ def _retrieve_faq_text(query, top_k=5):
             "原文链接"
         )
 
-        image_url = get_value(
-            data,
-            "image_url",
-            "配图链接"
-        )
-
         # 根据不同数据类型整理字段
         if record_type == "旅游问答":
 
@@ -494,7 +541,6 @@ def _retrieve_faq_text(query, top_k=5):
             f"{content}\n"
             f"来源：{source or '未提供'}\n"
             f"原文链接：{original_link or '无'}\n"
-            f"配图链接：{image_url or '无'}\n"
             f"核实状态：{get_value(data, 'verify', '核实程度', '核验状态') or '未提供'}\n"
             f"检索方式：{doc.get('retrieval_sources', [])}"
         )
@@ -598,6 +644,11 @@ def build_history_messages(history):
 
             if p_bot:
 
+                # 图片卡片是本轮展示内容，不应作为文本历史再发给模型。
+                p_bot = strip_model_images(p_bot)
+
+            if p_bot:
+
                 messages.append({
                     "role": "assistant",
                     "content": p_bot
@@ -608,6 +659,12 @@ def build_history_messages(history):
 
             role = item.get("role")
             content = get_history_text(item)
+
+            # 上一轮 assistant 消息末尾带有 base64 图片卡片。把它发给模型，
+            # 模型会复述卡片 HTML；去掉 <img> 后就成了没有图片的空卡片。
+            # 历史中只保留正文，图片仍保留在页面聊天记录里正常显示。
+            if role == "assistant":
+                content = strip_model_images(content)
 
             if role in ["user", "assistant"] and content:
 
@@ -866,6 +923,7 @@ def generate_reply(message, history, model_choice, api_key):
         # 10.4c 创新点四：图片智能检索（独立 SQLite 图片库）
         # -------------------------------------------------
         image_html = ""
+        image_status = {}
         if user_text:
             try:
                 from src.image_answer import build_image_answer
@@ -873,6 +931,7 @@ def generate_reply(message, history, model_choice, api_key):
                     user_text,
                     knowledge_records=_LAST_FAQ_DOCS,
                     top_k=3,
+                    status_out=image_status,
                 )
                 if image_html:
                     print(f"[Image] 已附上图片，HTML 字符数：{len(image_html)}")
@@ -968,7 +1027,7 @@ def generate_reply(message, history, model_choice, api_key):
 9. 如果不同资料之间存在冲突，应说明信息可能存在差异。
 10. 不要把参考价格说成实时价格。
 11. 不要把未经核实的信息说成确定事实。
-12. 来源、链接和图片地址必须来自知识库资料，不得编造。
+12. 来源和链接必须来自知识库资料，不得编造；图片由系统配图模块统一提供。
 
 【预算与价格】
 
@@ -990,12 +1049,10 @@ def generate_reply(message, history, model_choice, api_key):
 
 【图片展示】
 
-只有知识库确实提供有效配图链接时，
-才可以使用以下 HTML 格式展示：
-
-<img src='图片链接' referrerpolicy='no-referrer' width='300' />
-
-不要编造图片链接。
+回答正文中不要输出任何图片、Markdown 图片或 <img> 标签，
+也不要用「配图链接」「图片地址」等文字组织图片。
+系统会在需要且检索到可靠结果时，在回答末尾统一附加「相关图片」卡片；
+如果没有附加，就不要声称已经展示了图片。
 
 【回答风格】
 
@@ -1007,9 +1064,48 @@ def generate_reply(message, history, model_choice, api_key):
 
         if image_html:
 
+            try:
+                from src.image_intent import parse_requested_image_count
+                _want_n = parse_requested_image_count(user_text)
+            except Exception:
+                _want_n = None
+            _got_n = image_html.count('xg-gallery-card')
+            _count_rule = ""
+            if _want_n and _got_n < _want_n:
+                _count_rule = (
+                    f"用户点名要 {_want_n} 张，但系统实际只附上 {_got_n} 张"
+                    f"（已审核图库中符合条件的图片只有这 {_got_n} 张）。"
+                    f"请如实说明只有 {_got_n} 张，不要承诺或复述能给出 {_want_n} 张。"
+                )
+            else:
+                _count_rule = "不要预报或承诺具体张数，实际张数以末尾卡片为准。"
+            _captions = "；".join(image_status.get("image_captions") or [])
+            _caption_rule = ""
+            if _captions:
+                _caption_rule = (
+                    f"系统本次实际附加的图片卡片图注是：{_captions}。"
+                    "提到图片、判断昼夜或场景时必须以这些图注为准；"
+                    "图注没有的时段/场景不要猜，也不能把白天的配图说成夜景。"
+                )
             system_prompt += (
-                "\n\n【图片说明】系统已经为本题从独立图片库检索到相关图片，"
-                "会在回答末尾自动附加。正文中不要再输出任何 <img> 标签。"
+                "\n\n【图片说明】系统已经为本题从本地已审核图片库检索到相关图片，"
+                "会在回答末尾自动附加。正文中不要再输出任何图片、Markdown 图片或 <img> 标签。"
+                "你能正常展示系统配图，不要说“无法发图片/不能展示图片”。"
+                + _count_rule +
+                _caption_rule +
+                "不要描述图片里没有给出的细节。"
+            )
+
+        elif image_status.get("needs_image") and not image_status.get("returned"):
+
+            # 用户想看图但图库没有符合条件的结果时，明确告诉模型“这轮没有图”，
+            # 否则它容易承诺发图、说“我无法发图片”，甚至引用知识库里的旧配图链接。
+            system_prompt += (
+                "\n\n【图片说明】用户这轮想看图片，但本地已审核图片库没有找到符合要求的图片，"
+                "系统不会在回答末尾附加图片卡片。请根据知识库正常回答问题；"
+                "如果问题本身是在求图，可以简短如实说明目前图库暂缺符合条件的图片。"
+                "不要声称已经展示图片，不要输出图片链接或 Markdown 图片，"
+                "也不要说“我无法发图片/不能展示图片/技术故障”。"
             )
 
         if rag_context:
@@ -1212,10 +1308,14 @@ def generate_reply(message, history, model_choice, api_key):
 
                 yield partial_response
 
+        # 模型自己输出的图片一律去掉（旧 FAQ 配图链接可能图文不符），
+        # 只保留本地已审核图片库生成的卡片。
+        partial_response = strip_model_images(partial_response)
+
         if image_html and partial_response:
-
             partial_response = partial_response + "\n\n" + image_html
-
+            yield partial_response
+        elif partial_response:
             yield partial_response
 
         print("[LLM] 本次生成结束")

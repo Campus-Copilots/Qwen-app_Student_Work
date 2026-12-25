@@ -22,15 +22,19 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { LANDMARKS } from './data.js?v=7';
+import { LANDMARKS } from './data.js?v=9';
 import {
   buildZhonglou, buildShaanxiMuseum, buildDayanta, buildTangMall, buildMixc,
   buildGulou, buildShuyuanmen, buildGuangrensi, buildXiaoyanta,
   buildChenghuang, buildQingzhensi, buildTvTower, buildCampus,
+  buildNorthStation, buildRailStation, buildAirport,
+  buildYongningmen, buildDaminggong, buildFurongyuan, buildYongxingfang,
+  buildXingshansi, buildQinglongsi, buildXingqinggong, buildQujiangchi,
+  buildHuiminjie, buildBingmayong, buildHuaqingchi,
   bx, roofPyramid,
-} from './build.js?v=9';
+} from './build.js?v=12';
 
-export const U = 50;        // 1 沙盘单位 = 50 米（水平）
+export const U = 46;        // 1 沙盘单位 = 46 米（水平）
 export const EXAG = 12;
 
 /* ============================ 0. 经纬度与范围 ============================ */
@@ -50,44 +54,106 @@ export const GEO = {
   qingzhensi: [34.26230, 108.93960],   // 化觉巷清真大寺
   tv:         [34.19780, 108.94720],   // 西部之光电视塔（万象城西北侧一路之隔）
   nwu:        [34.18950, 108.90750],   // 西北大学长安校区（沙盘左下角示意位）
+  xb:         [34.28100, 108.93300],   // 西安北站（北郊示意位，真实在城北未央方向）
+  rail:       [34.27860, 108.95830],   // 西安火车站（解放门外，老城东北）
+  airport:    [34.27800, 108.88600],   // 西安咸阳国际机场（西北示意位）
+  yongningmen:[34.25430, 108.94200],   // 永宁门（明城墙正南门）
+  daminggong: [34.28050, 108.96200],   // 大明宫国家遗址公园（北郊示意位）
+  furongyuan: [34.21650, 108.97180],   // 大唐芙蓉园（曲江）
+  yongxingfang:[34.26220, 108.96550],  // 永兴坊（中山门内）
+  xingshansi: [34.22350, 108.94100],   // 大兴善寺（小寨）
+  qinglongsi: [34.22450, 108.98250],   // 青龙寺（铁炉庙）
+  xingqinggong:[34.24700, 108.97250],  // 兴庆宫公园
+  qujiangchi: [34.20750, 108.97750],   // 曲江遗址公园
+  huiminjie:  [34.26190, 108.94000],   // 回民街（北院门）
+  bingmayong: [34.27500, 109.00000],   // 秦始皇兵马俑（临潼东北示意位）
+  huaqingchi: [34.27000, 108.99900],   // 华清宫（临潼东北示意位）
 };
 
 const WALL = { south: 34.2490, north: 34.2732, west: 108.9228, east: 108.9675 };
 
 export const EXTRA_SPOTS = [
   { id: 'gulou', name: '鼓楼', sub: '回民街口 · 明代', simple: true,
-    note: '和钟楼是一对（晨钟暮鼓），北面就是回民街入口。楼下有星巴克和一堆小吃摊，是逛回坊的起点。' },
+    note: '和钟楼是一对（晨钟暮鼓），北面就是回民街入口。楼下有星巴克和一堆小吃摊，是逛回坊的起点。',
+    photo:'photos/gulou.jpg' },
   { id: 'shuyuanmen', name: '书院门', sub: '碑林 · 牌坊古街', simple: true,
-    note: '书院门是关中书院门前的一条街，青石板路两侧卖字画、印章、毛笔，是西安最有书卷气的一段。' },
+    note: '书院门是关中书院门前的一条街，青石板路两侧卖字画、印章、毛笔，是西安最有书卷气的一段。',
+    photo:'photos/shuyuanmen.jpg' },
   { id: 'guangrensi', name: '广仁寺', sub: '城墙西北角 · 藏传佛教', simple: true,
-    note: '陕西唯一的藏传佛教寺院，绿度母殿、金瓦屋顶和白色佛塔很有辨识度，红墙外面就是环城公园。' },
+    note: '陕西唯一的藏传佛教寺院，绿度母殿、金瓦屋顶和白色佛塔很有辨识度，红墙外面就是环城公园。',
+    photo:'photos/guangrensi.jpg' },
   { id: 'xiaoyanta', name: '小雁塔', sub: '荐福寺 · 唐代密檐塔', simple: true,
-    note: '比大雁塔更秀气的唐塔，13 层密檐，塔身曾在地震中裂开又复合，现在和西安博物院在一起。' },
+    note: '比大雁塔更秀气的唐塔，13 层密檐，塔身曾在地震中裂开又复合，现在和西安博物院在一起。',
+    photo:'photos/xiaoyanta.jpg' },
   { id: 'chenghuang', name: '城隍庙', sub: '西大街 · 明代庙宇', simple: true,
-    note: '明代城隍庙，现在前面是热闹的小商品街，庙里还能看到老戏台和牌楼。' },
+    note: '明代城隍庙，现在前面是热闹的小商品街，庙里还能看到老戏台和牌楼。',
+    photo:'photos/chenghuang.jpg' },
   { id: 'qingzhensi', name: '化觉巷清真大寺', sub: '回坊 · 中式清真寺', simple: true,
-    note: '藏在回民街巷子里的老清真寺，院子是中式四合院格局，礼拜殿却是伊斯兰做法，很特别。' },
+    note: '藏在回民街巷子里的老清真寺，院子是中式四合院格局，礼拜殿却是伊斯兰做法，很特别。',
+    photo:'photos/qingzhensi.jpg' },
   { id: 'nwu', name: '西北大学', sub: '长安校区 · 校园', simple: true, campus: true,
     note: '西北大学是国家"双一流"建设高校。长安校区是本科生主校区，图书馆钟楼、红顶教学楼群和大操场是校园标志。',
     points: [
       '校园看点：图书馆钟楼、红顶教学楼群、标准田径场，校园绿化很好，春天樱花大道很出片。',
       '沙盘位置说明：长安校区实际在长安区郭杜教育科技产业开发区，离城墙景区较远；为了方便和市区景点放在同一张沙盘上看，这里按展示效果放在左下角并适当拉近了距离（非真实比例位置）。',
       '交通参考（按真实校区）：可乘地铁 2 号线到韦曲南站后换乘公交，或乘多路公交到西北大学长安校区站下车。',
-    ] },
+    ], photo:'photos/nwu.jpg' },
+  { id: 'xb', name: '西安北站', sub: '高铁枢纽 · 北郊', simple: true,
+    note: '徐兰、西银、西渝等高铁的始发终到站，地铁 2 号线、14 号线直达，是外地同学来西安最主要的铁路门户。沙盘放在北侧示意位，非真实比例。',
+    photo:'photos/xb.jpg' },
+  { id: 'rail', name: '西安火车站', sub: '普速枢纽 · 老城东北', simple: true,
+    note: '陇海、侯西等普速列车主要停靠站，离明城墙东北角不远，地铁 4 号线可达。沙盘放在东北示意位，非真实比例。',
+    photo:'photos/rail.jpg' },
+  { id: 'airport', name: '咸阳国际机场', sub: '航空枢纽 · 西北远郊', simple: true,
+    note: '西安咸阳国际机场 T2/T3 航站楼，机场城际线连接北站与市区，航班进出西安的门户。实际在咸阳方向远郊，沙盘放在西北角示意位，非真实比例。',
+    photo:'photos/airport.jpg' },
+  { id: 'yongningmen', name: '永宁门', sub: '明城墙 · 正南门', simple: true,
+    note: '西安明城墙的正南门，也是现存最完整的城门，有箭楼、瓮城和吊桥，夜间灯光与城墙灯会很出片，是登城墙散步的热门起点。',
+    photo:'photos/yongningmen.jpg' },
+  { id: 'daminggong', name: '大明宫遗址', sub: '北郊 · 唐代宫殿遗址', simple: true,
+    note: '盛唐大明宫的国家遗址公园，含元殿、丹凤门等仅存殿基夯土遗址，园内有复原沙盘和遗址博物馆，适合傍晚散步看城景。',
+    photo:'photos/daminggong.jpg' },
+  { id: 'furongyuan', name: '大唐芙蓉园', sub: '曲江 · 仿唐园林', simple: true,
+    note: '在唐代曲江芙蓉园旧址上复原的大型仿唐园林，紫云楼、湖景与夜间灯光演出是看点，和大雁塔、不夜城同在曲江片区可串联。',
+    photo:'photos/furongyuan.jpg' },
+  { id: 'yongxingfang', name: '永兴坊', sub: '城东 · 美食坊市', simple: true,
+    note: '中山门里的仿唐美食坊市，陕西各地小吃一条街，"摔碗酒"和各地市县区特色档口很出名，适合晚上来吃逛。',
+    photo:'photos/yongxingfang.jpg' },
+  { id: 'xingshansi', name: '大兴善寺', sub: '小寨 · 唐代古刹', simple: true,
+    note: '始建于西晋、兴盛于唐的密宗祖庭，就在小寨闹市区里，香火很旺，素斋和院落幽静，距陕西历史博物馆不远。',
+    photo:'photos/xingshansi.jpg' },
+  { id: 'qinglongsi', name: '青龙寺', sub: '铁炉庙 · 密宗祖庭', simple: true,
+    note: '唐代密宗寺院，日本空海和尚曾在此学法，春天的樱花和庭院很有名，寺内有空海纪念堂，位于城东南乐游原上。',
+    photo:'photos/qinglongsi.jpg' },
+  { id: 'xingqinggong', name: '兴庆宫公园', sub: '城东 · 唐兴庆宫苑', simple: true,
+    note: '在唐长安兴庆宫旧址上建成的城市公园，湖面开阔，有沉香亭、花萼相辉楼等复原建筑，是本地人休闲划船的老公园。',
+    photo:'photos/xingqinggong.jpg' },
+  { id: 'qujiangchi', name: '曲江遗址公园', sub: '东南 · 曲江水面', simple: true,
+    note: '曲江池遗址公园，沿曲江水面形成的开放式生态园林，环湖步道、亭台和夜景灯光免费开放，紧挨着大唐芙蓉园南侧。',
+    photo:'photos/qujiangchi.jpg' },
+  { id: 'huiminjie', name: '回民街', sub: '回坊 · 美食步行街', simple: true,
+    note: '鼓楼北侧的北回坊片区，西安最知名的美食步行街：羊肉泡馍、肉夹馍、甑糕、镜糕、酸梅汤扎堆，傍晚后人最多，注意错峰。',
+    photo:'photos/huiminjie.jpg' },
+  { id: 'bingmayong', name: '秦始皇兵马俑', sub: '临潼 · 世界文化遗产', simple: true,
+    note: '秦始皇陵陪葬俑坑，世界第八大奇迹，一、二、三号坑出土的陶俑军阵是西安最硬核的景点。实际在临潼区东约 30 公里，沙盘放在东边缘示意位，非真实比例。',
+    photo:'photos/bingmayong.jpg' },
+  { id: 'huaqingchi', name: '华清宫', sub: '临潼 · 温泉行宫', simple: true,
+    note: '骊山脚下的唐代温泉行宫，唐玄宗与杨贵妃的故事发生地，有温泉汤池遗址和《长恨歌》夜间演出，与兵马俑同在临潼一线。沙盘放在东边缘示意位，非真实比例。',
+    photo:'photos/huaqingchi.jpg' },
 ];
 
 /* ============================ 1. 配色（日 / 夜） ============================ */
 const C = {
   paper:     { day: 0xf4efe4, night: 0x101824 },
-  plateTop:  { day: 0xc3d6a4, night: 0x1a2a2a },
+  plateTop:  { day: 0xc3d6a4, night: 0x152126 },
   plateSide: { day: 0xa9926f, night: 0x131a22 },
   soil:      { day: 0x9c8460, night: 0x161e27 },
-  grassLight:{ day: 0xcfe0a9, night: 0x203432 },
+  grassLight:{ day: 0xcfe0a9, night: 0x182a27 },
   plateRim:  { day: 0xc8ad79, night: 0x7a6538 },
-  road:      { day: 0xe9e2d2, night: 0x2c394d },
-  stone:     { day: 0xc4b79c, night: 0x768091 },
-  stone2:    { day: 0xb1a489, night: 0x667182 },
-  plaza:     { day: 0xf3eee2, night: 0x4a5870 },
+  road:      { day: 0xe9e2d2, night: 0x232e3f },
+  stone:     { day: 0xc4b79c, night: 0x5c6675 },
+  stone2:    { day: 0xb1a489, night: 0x515b6a },
+  plaza:     { day: 0xf3eee2, night: 0x3a4759 },
   red:       { day: 0xa8332a, night: 0xa83e32 },
   redDark:   { day: 0x8e2f22, night: 0x8e352c },
   tileGreen: { day: 0x2f7d54, night: 0x2f8058 },
@@ -100,13 +166,13 @@ const C = {
   glowWarm:  { day: 0xf0c98d, night: 0xffc37a },
   glowCyan:  { day: 0x8fb9d6, night: 0x7fd4ff },
   signDark:  { day: 0x2f3a44, night: 0x1d2630 },
-  grass:     { day: 0xb7d39d, night: 0x253c38 },
-  grassDeep: { day: 0xa3c488, night: 0x1f342f },
+  grass:     { day: 0xb7d39d, night: 0x1b2f2b },
+  grassDeep: { day: 0xa3c488, night: 0x172926 },
   water:     { day: 0x62b6df, night: 0x2d8cc9 },
   hillFar:   { day: 0xa6cb98, night: 0x243646 },
   hillNear:  { day: 0x8abd7f, night: 0x2b424d },
-  blockPad:  { day: 0xd7dfbf, night: 0x222d3e },
-  campusLawn:{ day: 0xbad5a2, night: 0x263e38 },
+  blockPad:  { day: 0xd7dfbf, night: 0x1b2532 },
+  campusLawn:{ day: 0xbad5a2, night: 0x1c302b },
   track:     { day: 0xd66e52, night: 0x6e3a33 },
   strip:     { day: 0xf5d38a, night: 0xffc96e },
   lantern:   { day: 0xd8412f, night: 0xff5a3c },
@@ -356,8 +422,8 @@ function blobNoise(u, v) {
   return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
 }
 
-const METRO_LINES = [  {
-    id: 'L1', name: '1号线', color: 0x2b7de9,
+export const METRO_LINES = [  {
+    id: 'L1', name: '1号线', color: 0x7f9fc4,
     stops: [
       ['玉祥门', 34.2668, 108.9145], ['洒金桥', 34.2665, 108.9285],
       ['北大街', 34.2658, 108.9450, true], ['五路口', 34.2660, 108.9580, true],
@@ -365,7 +431,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L2', name: '2号线', color: 0xe23b3b,
+    id: 'L2', name: '2号线', color: 0xc2827a,
     stops: [
       ['安远门', 34.2785, 108.9452], ['北大街', 34.2658, 108.9450, true],
       ['钟楼', 34.2611, 108.9450, true], ['永宁门', 34.2498, 108.9450],
@@ -375,7 +441,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L3', name: '3号线', color: 0x8b5cf6,
+    id: 'L3', name: '3号线', color: 0x9d92c6,
     stops: [
       ['太白南路', 34.2295, 108.9195], ['吉祥村', 34.2280, 108.9315],
       ['小寨', 34.2255, 108.9450, true], ['大雁塔', 34.2246, 108.9575, true],
@@ -383,7 +449,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L4', name: '4号线', color: 0x16b8a6,
+    id: 'L4', name: '4号线', color: 0x7fb8ac,
     stops: [
       ['五路口', 34.2660, 108.9580, true], ['大差市', 34.2555, 108.9580],
       ['李家村', 34.2445, 108.9598], ['科技大学', 34.2335, 108.9602],
@@ -392,7 +458,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L5', name: '5号线', color: 0xf0a31e,
+    id: 'L5', name: '5号线', color: 0xc9ab72,
     stops: [
       ['西北工业大学', 34.2404, 108.9132], ['边家村', 34.2409, 108.9210],
       ['黄雁村', 34.2406, 108.9292], ['南稍门', 34.2415, 108.9450, true],
@@ -401,7 +467,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L6', name: '6号线', color: 0xef7f2c,
+    id: 'L6', name: '6号线', color: 0xc99674,
     stops: [
       ['丰庆路', 34.2500, 108.9085], ['西门外', 34.2565, 108.9155],
       ['广济街', 34.2610, 108.9305], ['钟楼', 34.2611, 108.9450, true],
@@ -410,7 +476,7 @@ const METRO_LINES = [  {
     ],
   },
   {
-    id: 'L8', name: '8号线', color: 0x6b53c9,
+    id: 'L8', name: '8号线', color: 0x9387c0,
     stops: [
       ['安远门', 34.2785, 108.9452, true], ['朝阳门', 34.2655, 108.9688],
       ['长乐门', 34.2585, 108.9688], ['和平门', 34.2518, 108.9688],
@@ -434,10 +500,18 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   const PW = W_MET / U;
   const PD = D_MET / U;
 
-  const project = (lat, lon) => [
-    ((lon - BOUNDS.west) / (BOUNDS.east - BOUNDS.west) - 0.5) * PW,
-    ((BOUNDS.north - lat) / (BOUNDS.north - BOUNDS.south) - 0.5) * PD,
-  ];
+  // 老城核心片区分点位真实距离极近，沙盘上模型会叠在一起；
+  // 这里在投影后沿街巷方向做一组轻微人工摊开，只用于拉开模型间距，不改变真实坐标语义。
+  const OFF = {
+    gulou: [-7.5, 1.0], chenghuang: [-5.5, -5.0], qingzhensi: [-10.0, 2.0],
+    huiminjie: [-3.0, 5.0], shuyuanmen: [6.5, 0.0],
+  };
+  const project = (lat, lon, id) => {
+    const x = ((lon - BOUNDS.west) / (BOUNDS.east - BOUNDS.west) - 0.5) * PW;
+    const z = ((BOUNDS.north - lat) / (BOUNDS.north - BOUNDS.south) - 0.5) * PD;
+    const off = OFF[id] || [0, 0];
+    return [x + off[0], z + off[1]];
+  };
 
   onStatus('正在搭建沙盘底座与街区…');
 
@@ -565,12 +639,12 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   controls.addEventListener('start', () => { userMoved = true; });
 
   const [htx, htz] = project(34.2305, 108.9425);
-  // 目标点略向西、略向南微调，让整块底板在"左侧列表栏右侧"的可用屏幕区域里居中，底部完整露出秦岭
-  const HOME_TGT = new THREE.Vector3(htx - 14, 0, htz + 12);
+  // 目标点略向西、略向南微调，让整块底板在"左侧列表栏右侧"的可用屏幕区域里居中
+  const HOME_TGT = new THREE.Vector3(htx - 14, 0, htz + 4);
   /* 默认机位距离随窗口宽高比自适应：
-     宽屏（≈1.62）保持 342 的原有观感；窗口变窄（如半屏、竖窗口）时按比例自动拉远，
-     让整块底板、护城河和南侧秦岭山始终完整落在画面里，不被裁掉。 */
-  const HOME_BASE = 342, ASPECT_REF = 1.62;
+     宽屏（≈1.62）保持原有观感；窗口变窄（如半屏、竖窗口）时按比例自动拉远，
+     让整块底板、护城河始终完整落在画面里，不被裁掉。 */
+  const HOME_BASE = 360, ASPECT_REF = 1.62;
   let HOME_POS = new THREE.Vector3();
   function updateHomeDist() {
     const a = Math.max(camera.aspect || ASPECT_REF, 0.3);
@@ -587,7 +661,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   const hemi = new THREE.HemisphereLight(0xfffdf8, 0xcfc3a8, 0.56);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.85);
-  // 太阳放在镜头前侧方（南偏西）：楼体南面、屋顶和秦岭朝南的坡面都被照亮，体块层次最立体
+  // 太阳放在镜头前侧方（南偏西）：楼体南面、屋顶被照亮，体块层次最立体
   sun.position.set(-PW * 0.62, 230, PD * 0.30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -636,20 +710,18 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     });
   });
 
-  /* ---------- 地形：城圈里是平的，一出城就抬起来（南边接秦岭坡地） ---------- */
+  /* ---------- 地形：城圈里是平的，一出城是缓坡绿地（南侧不堆山） ---------- */
   // 城圈净空：路网、街区、树都在这个矩形里，保证建筑不会踩到斜坡上
   const coreX = PW / 2 - 14;
-  const coreZS = PD / 2 - 21;
+  const coreZS = PD / 2 - 14;
   const coreZN = -PD / 2 + 14;
   const smooth01 = (t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 
-  // 城圈外几座固定的小山包：让边缘不是一刀切的坡，而是起伏的丘
+  // 城圈外几座固定的小山包：让边缘不是一刀切的坡，而是起伏的丘（南侧为平整绿地，不堆丘）
   const HILLS = [
     [-PW / 2 + 7, -PD / 2 + 14, 11, 5.2], [PW / 2 - 8, -PD / 2 + 20, 12, 4.2],
     [-PW / 2 + 8, -14, 10, 3.4], [PW / 2 - 7, -30, 9, 3.0],
-    [-PW / 2 + 9, 34, 11, 3.6], [PW / 2 - 9, 30, 10, 3.2],
-    [-34, coreZS + 9, 15, 4.2], [36, coreZS + 8, 16, 3.6],
-    [-2, coreZS + 12, 18, 5.0], [-PW / 2 + 6, -PD / 2 + 30, 8, 2.6],
+    [-PW / 2 + 6, -PD / 2 + 30, 8, 2.6],
     [PW / 2 - 5, -PD / 2 + 34, 8, 2.4],
   ];
 
@@ -670,9 +742,6 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
       const dd = ((x - hx) ** 2 + (z - hz) ** 2) / (2 * hr * hr);
       if (dd < 4) h += hh * Math.exp(-dd) * smooth01(d / 3.5);
     }
-    // 南侧朝秦岭山脚一路抬升，城与山之间不再是空地
-    const south = smooth01(dzS / 14);
-    h += south * south * 5.4;
     return Math.max(0, h);
   }
   const groundY = (x, z) => 0.012 + terrainH(x, z);
@@ -700,6 +769,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     terrGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     terrGeo.computeVertexNormals();
     const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    registry.push({ m: terrMat, day: 0xffffff, night: 0x45504a, nightEm: null, nightEi: 0 });
     const terrain = new THREE.Mesh(terrGeo, terrMat);
     terrain.receiveShadow = true;
     world.add(terrain);
@@ -731,11 +801,11 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   /* ---------- 点位净空区 ---------- */
   const CLEAR_M = [
-    ['zhonglou', 250], ['gulou', 175], ['shuyuanmen', 150], ['guangrensi', 180],
-    ['xiaoyanta', 230], ['chenghuang', 145], ['qingzhensi', 150],
-    ['shxbm', 240], ['dayanta', 330], ['bhc', 260], ['mixc', 330], ['tv', 110],
+    ['zhonglou', 280], ['gulou', 210], ['shuyuanmen', 190], ['guangrensi', 210],
+    ['xiaoyanta', 260], ['chenghuang', 190], ['qingzhensi', 190],
+    ['shxbm', 270], ['dayanta', 350], ['bhc', 280], ['mixc', 350], ['tv', 130],
   ].map(([id, r]) => {
-    const [x, z] = project(GEO[id][0], GEO[id][1]);
+    const [x, z] = project(GEO[id][0], GEO[id][1], id);
     return { id, x, z, r };
   });
 
@@ -1254,8 +1324,9 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   /* ---------- 建筑白模 ---------- */
   onStatus('正在铺街区方柱与灯带…');
-  // 夜景楼体：暖象牙白微发光，像灯光下的建筑模型，而不是黑漆漆的块
-  const bldgMat = makeMat({ day: 0xffffff, night: 0xf2e6cf }, { rough: 0.85, glow: 1.0, emissiveColor: 0xffb765 });
+  // 夜景楼体：冷灰蓝剪影，不自发光，暖灯火只留给景点与路灯
+  const bldgMat = makeMat({ day: 0xffffff, night: 0x38414d }, { rough: 0.92, glow: 0, emissiveColor: 0xffb765 });
+  const glassMat = makeMat({ day: 0xc3d3dc, night: 0x4a5e74 }, { rough: 0.32, metal: 0.22 });
   const padMat = makeMat(C.blockPad, { rough: 1 });
   const boxes = [];
   const pads = [];
@@ -1353,7 +1424,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
           }
         }
         courtyardTrees.push([cellX, cellZ]);
-      } else if (blobNoise(xi * 0.42, zi * 0.42) > 0.70) {
+      } else if (blobNoise(xi * 0.42, zi * 0.42) > 0.64) {
         // 明城外留白：约三成以上街区不盖楼，改成公园绿地（草坪 + 成簇树，部分带小水塘）。
         // 整片底板不再被楼塞满，远看有疏有密，接近南京那类干净沙盘的观感。
         const gw = spanX * 0.97, gd = spanZ * 0.97;
@@ -1384,14 +1455,15 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
         }
       } else {
         const tRoll = rnd();
-        const tpl = tRoll < 0.34 ? 'slabs' : (tRoll < 0.64 ? 'ring' : 'towers');
+        const tpl = tRoll < 0.26 ? 'slabs' : (tRoll < 0.52 ? 'ring' : 'towers');
         const nearMixc = Math.hypot(cellX - mixcClear.x, cellZ - mixcClear.z) < 16;
         const nearXiaozhai = Math.hypot(cellX - zx0, cellZ - (zz0 - 3.5 * pitch)) < 14;
-        // 楼高按"片区"起伏：同一片里高度接近、片区之间拉开档次，天际线才有层次
+        // 楼高按"片区"起伏：核心商圈成簇拔高，外围渐低，形成有层次的天际线
         const hZone = blobNoise(xi * 0.21 + 7.7, zi * 0.21 + 3.1);
-        const bhBase = (nearMixc || nearXiaozhai)
-          ? rr(2.2, 4.0)
-          : 0.85 + hZone * 2.2 + rr(-0.12, 0.12);
+        const nearCore = nearMixc || nearXiaozhai;
+        const bhBase = nearCore
+          ? rr(3.0, 5.2)
+          : 1.0 + hZone * 2.8 + rr(-0.12, 0.12);
 
         if (tpl === 'slabs') {
           // 条式板楼 2 排（体量更厚实、数量更少），中间留一条绿化带
@@ -1425,7 +1497,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
           courtyardTrees.push([cellX - 0.8, cellZ], [cellX + 0.8, cellZ]);
         } else {
           // 组团高层：大块多放一栋，留大面积广场/绿地
-          const tCount = spanX > 14 || spanZ > 14 ? 3 : 2;
+          const tCount = spanX > 14 || spanZ > 14 ? 4 : 3;
           const spots = [[-1, -1], [1, -1], [1, 1], [-1, 1]].sort(() => rnd() - 0.5).slice(0, tCount);
           spots.forEach(([sx, sz]) => {
             const w = rr(2.4, 3.8), d = rr(2.4, 3.8);
@@ -1476,21 +1548,26 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     world.add(flatEllipse(pd.x, pd.z, pd.rx, pd.rz, waterMat, 0.128, 0.06, 400 + i));
   });
 
-  const bldgInst = new THREE.InstancedMesh(boxGeo, bldgMat, boxes.length);
+  const normalBoxes = []; const glassBoxes = [];
+  boxes.forEach((b) => { (b.h > 1.6 ? glassBoxes : normalBoxes).push(b); });
+  const bldgInst = new THREE.InstancedMesh(boxGeo, bldgMat, normalBoxes.length);
+  const glassInst = new THREE.InstancedMesh(boxGeo, glassMat, glassBoxes.length);
   const cTint = new THREE.Color();
   const frameList = [];
   const fGeo = makeFrameGeo();
   const qYaw = new THREE.Quaternion();
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
-  boxes.forEach((b, idx) => {
+  normalBoxes.forEach((b, idx) => {
     vPos.set(b.x, b.y0 || 0.095, b.z);
     vScl.set(b.w, b.h, b.d);
     qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
     m4.compose(vPos, qYaw, vScl);
     bldgInst.setMatrixAt(idx, m4);
-    const t = 0.87 + ((idx * 53) % 23) / 23 * 0.14;
-    const warm = ((idx * 31) % 7) / 7;
-    cTint.setRGB(t, t * (0.982 + warm * 0.014), t * (0.952 + warm * 0.042));
+    const t = 0.80 + ((idx * 53) % 23) / 23 * 0.18;
+    const group = idx % 3;
+    if (group === 0) cTint.setRGB(t, t * 0.985, t * 0.955);       // 暖米
+    else if (group === 1) cTint.setRGB(t, t, t);                  // 中性灰
+    else cTint.setRGB(t * 0.97, t * 0.99, t);                     // 冷灰
     bldgInst.setColorAt(idx, cTint);
 
     // 部分楼顶做灯带方框（白天是淡金边，晚上发光）
@@ -1498,14 +1575,32 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
       frameList.push({ x: b.x, z: b.z, w: b.w * 1.01, d: b.d * 1.01, y: (b.y0 || 0.095) + b.h + 0.02, yaw: b.yaw || 0 });
     }
   });
+  glassBoxes.forEach((b, idx) => {
+    vPos.set(b.x, b.y0 || 0.095, b.z);
+    vScl.set(b.w, b.h, b.d);
+    qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
+    m4.compose(vPos, qYaw, vScl);
+    glassInst.setMatrixAt(idx, m4);
+    const gt = 0.82 + ((idx * 47) % 19) / 19 * 0.15;
+    cTint.setRGB(gt * 0.93, gt * 0.98, gt);                        // 冷蓝灰玻璃
+    glassInst.setColorAt(idx, cTint);
+    if (b.h > 1.05 && ((idx * 97) % 100) < 34) {
+      frameList.push({ x: b.x, z: b.z, w: b.w * 1.01, d: b.d * 1.01, y: (b.y0 || 0.095) + b.h + 0.02, yaw: b.yaw || 0 });
+    }
+  });
   bldgInst.instanceMatrix.needsUpdate = true;
   if (bldgInst.instanceColor) bldgInst.instanceColor.needsUpdate = true;
+  glassInst.instanceMatrix.needsUpdate = true;
+  if (glassInst.instanceColor) glassInst.instanceColor.needsUpdate = true;
   bldgInst.castShadow = true;
   bldgInst.receiveShadow = true;
+  glassInst.castShadow = true;
+  glassInst.receiveShadow = true;
   world.add(bldgInst);
+  world.add(glassInst);
 
-  /* ---------- 屋顶色块：灰瓦 / 陶土 / 灰绿混搭，别让整片城市都是白顶 ---------- */
-  const roofPalette = [0xb3ab9b, 0xa37a63, 0x93a086, 0xc0b7a3, 0x8e9186];
+  /* ---------- 屋顶色块：统一暖灰米色系，避免整片城市杂色跳脱 ---------- */
+  const roofPalette = [0xb7b0a0, 0xc3bba7, 0xaaa390, 0xccc4b1, 0x9c9889];
   const capList = boxes.filter((b, idx) => b.h > 0.7 && ((idx * 61) % 100) < 30);
   const roofCapMat = makeMat({ day: 0xffffff, night: 0xd3ccbb }, { rough: 0.92 });
   const capInst = new THREE.InstancedMesh(boxGeo, roofCapMat, capList.length);
@@ -1525,10 +1620,10 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   /* ---------- 楼体细节：基座勒脚 / 玻璃窗带 / 屋顶设备箱 ---------- */
   const plinthMat = makeMat({ day: 0xdad3c2, night: 0x7b7768 }, { rough: 0.92 });
-  const bandMat = makeMat({ day: 0x8fa4b3, night: 0x2f4358 }, { rough: 0.4, glow: 0.35, emissiveColor: 0x8fc6ff });
+  const bandMat = makeMat({ day: 0x93a6b2, night: 0x3a352c }, { rough: 0.4, glow: 0.85, emissiveColor: 0xffc98a });
   const gearMat = makeMat({ day: 0xcbc5b6, night: 0x63615a }, { rough: 0.9 });
   const plinthList = boxes.filter((b) => b.h > 0.45);
-  const bandList = boxes.filter((b, i) => b.h > 1.45 && ((i * 37) % 100) < 58);
+  const bandList = boxes.filter((b, i) => b.h > 1.0 && ((i * 37) % 100) < 90);
   const gearList = boxes.filter((b, i) => b.h > 0.85 && ((i * 71) % 100) < 26);
   const plinthInst = new THREE.InstancedMesh(boxGeo, plinthMat, Math.max(1, plinthList.length));
   plinthList.forEach((b, i) => {
@@ -1553,6 +1648,18 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   bandInst.count = bandList.length;
   bandInst.instanceMatrix.needsUpdate = true;
   world.add(bandInst);
+  const band2List = bandList.filter((b, i) => i % 2 === 0);
+  const band2Inst = new THREE.InstancedMesh(boxGeo, bandMat, Math.max(1, band2List.length));
+  band2List.forEach((b, i) => {
+    vPos.set(b.x, (b.y0 || 0.095) + b.h * 0.8, b.z);
+    vScl.set(b.w * 1.012, 0.09, b.d * 1.012);
+    qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
+    m4.compose(vPos, qYaw, vScl);
+    band2Inst.setMatrixAt(i, m4);
+  });
+  band2Inst.count = band2List.length;
+  band2Inst.instanceMatrix.needsUpdate = true;
+  world.add(band2Inst);
   const gearInst = new THREE.InstancedMesh(boxGeo, gearMat, Math.max(1, gearList.length));
   gearList.forEach((b, i) => {
     const gs = 0.26 + (i % 5) * 0.045;
@@ -1585,7 +1692,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   const metroMats = [];
   metroDefs.forEach((ln) => {
     const mat = new THREE.MeshStandardMaterial({
-      color: ln.color, emissive: ln.color, emissiveIntensity: 0.22, roughness: 0.5,
+      color: ln.color, emissive: ln.color, emissiveIntensity: 0.08, roughness: 0.6,
+      transparent: true, opacity: 0.55,
     });
     metroMats.push(mat);
     const segGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1598,7 +1706,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
       const len = Math.hypot(dx, dz);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(dz, dx));
       vPos.set((a.x + b.x) / 2, 0.088, (a.z + b.z) / 2);
-      vScl.set(len + 0.08, 0.04, 0.26);
+      vScl.set(len + 0.08, 0.04, 0.20);
       m4.compose(vPos, q, vScl);
       inst.setMatrixAt(i, m4);
     }
@@ -1763,93 +1871,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   });
   // 山脚绿坡已由地形网格自己抬起来，这里只补坡上的树，不再单独立小丘
 
-  /* ---------- 秦岭：多层山脊，顶点着色（山脚草绿→山腰林绿→山顶岩灰） ---------- */
-  const C_LOW = new THREE.Color(0x9ac276);
-  const C_MID = new THREE.Color(0x6c9c66);
-  const C_ROCK = new THREE.Color(0xb6bfb3);
-  const ridgeMats = [];
-  function ridgeMat(nightHex) {
-    const m = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide,
-    });
-    registry.push({ m, day: 0xffffff, night: nightHex });
-    ridgeMats.push(m);
-    return m;
-  }
-  const hillNearM = ridgeMat(0x2b3b3c);
-  const hillMidM = ridgeMat(0x263545);
-  const hillFarM = ridgeMat(0x223040);
 
-  function buildRidge(zBase, depth, minH, maxH, mat, seed, opts = {}) {
-    const r2 = mulberry32(seed);
-    const segs = opts.segs || 150;
-    const peaks = [];
-    for (let p = 0; p < (opts.peaks || 24); p++) {
-      peaks.push({ t: 0.01 + r2() * 0.98, h: 0.32 + r2() * 0.68, w: 0.02 + r2() * 0.055 });
-    }
-    const xs = [], hs = [], zo = [];
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
-      xs.push(-PW / 2 - 1.5 + t * (PW + 3));
-      let prof = 0.02;
-      for (const p of peaks) {
-        const d = Math.abs(t - p.t) / p.w;
-        if (d < 1) prof = Math.max(prof, p.h * Math.pow(1 - d, 1.65));
-      }
-      // 两个八度的细起伏，山脊线不再是一条规律折线
-      prof += 0.05 * Math.sin(t * 29 + seed) + 0.03 * Math.sin(t * 71 + seed * 2.1) + 0.02 * Math.sin(t * 139 + seed * 0.7);
-      prof = Math.max(0.015, Math.min(prof, 1.15));
-      const edgeFade = Math.pow(Math.sin(Math.min(Math.max(t, 0.001), 0.999) * Math.PI), 0.3);
-      hs.push((minH + (maxH - minH) * prof) * (0.26 + 0.74 * edgeFade));
-      zo.push((r2() - 0.5) * depth * 0.34);
-    }
-    const pos = [], col = [];
-    const cTmp = new THREE.Color();
-    const pushV = (x, y, z) => {
-      pos.push(x, y, z);
-      const k = Math.min(Math.max(y / (maxH || 1), 0), 1);
-      if (k < 0.55) cTmp.copy(opts.low || C_LOW).lerp(opts.mid || C_MID, k / 0.55);
-      else cTmp.copy(opts.mid || C_MID).lerp(opts.rock || C_ROCK, (k - 0.55) / 0.45);
-      const d = (r2() - 0.5) * 0.075;      // 每点轻微色差，远看有岩石/植被斑驳
-      col.push(cTmp.r + d, cTmp.g + d * 0.9, cTmp.b + d * 0.65);
-    };
-    for (let i = 0; i < segs; i++) {
-      const x0 = xs[i], x1 = xs[i + 1], h0 = hs[i], h1 = hs[i + 1];
-      const zb0 = zBase + zo[i], zb1 = zBase + zo[i + 1];
-      const zc0 = zBase - depth * 0.45 + zo[i] * 0.55, zc1 = zBase - depth * 0.45 + zo[i + 1] * 0.55;
-      const zf0 = zBase - depth, zf1 = zBase - depth;
-      pushV(x0, 0, zb0); pushV(x1, 0, zb1); pushV(x0, h0, zc0);
-      pushV(x1, 0, zb1); pushV(x1, h1, zc1); pushV(x0, h0, zc0);
-      pushV(x0, h0, zc0); pushV(x1, h1, zc1); pushV(x0, 0, zf0);
-      pushV(x1, h1, zc1); pushV(x1, 0, zf1); pushV(x0, 0, zf0);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = opts.shadow !== false;
-    mesh.receiveShadow = true;
-    world.add(mesh);
-    // 山脊线上的树：沿脊散布成林，远看山不再是一条光面条带
-    const step = opts.treeStep || 0;
-    if (step > 0) {
-      const tr = mulberry32(seed + 91);
-      for (let i = 2; i < segs - 2; i += 1) {
-        if (tr() > step) continue;
-        const y = hs[i], zc = zBase - depth * 0.45 + zo[i] * 0.55;
-        treePts.push([xs[i] + (tr() - 0.5) * 0.8, zc + (tr() - 0.5) * 0.8, 0.8 + tr() * 0.5, y * 0.99]);
-      }
-    }
-    return { mesh, xs, hs, zo, zBase, depth };
-  }
-
-  buildRidge(PD / 2 - 2.4, 4.8, 1.6, 4.2, hillNearM, 19, { segs: 160, peaks: 30, treeStep: 0.5, low: new THREE.Color(0xa8ca7f) });
-  buildRidge(PD / 2 - 6.4, 5.2, 4.0, 10.0, hillMidM, 7, { segs: 160, peaks: 26, treeStep: 0.42 });
-  buildRidge(PD / 2 - 10.0, 5.2, 8.5, 23.0, hillFarM, 5, {
-    segs: 150, peaks: 22, treeStep: 0.2,
-    low: new THREE.Color(0x9ab2b0), mid: new THREE.Color(0x7e97a4), rock: new THREE.Color(0xb7c6cb),
-  });
+  /* 南侧秦岭山脊已按需求移除，南面为平整绿地。 */
 
   const trunkGeo = new THREE.CylinderGeometry(0.05, 0.085, 0.45, 5);
   trunkGeo.translate(0, 0.225, 0);
@@ -1861,14 +1884,14 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   registry.push({ m: crownMat, day: 0xffffff, night: 0x365645, nightEm: null, nightEi: 0 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treePts.length);
   const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treePts.length);
-  const greens = [new THREE.Color(0x6fa35c), new THREE.Color(0x7fb468), new THREE.Color(0x5f9650), new THREE.Color(0x8cbe76)];
+  const greens = [0x7fa86a, 0x8cb579, 0x6f9c60, 0x93bb82].map((h) => new THREE.Color(h));
   treePts.forEach(([x, z, s, ty], i) => {
     vPos.set(x, ty !== undefined ? ty : groundY(x, z) - 0.02, z);
     vScl.set(s, s * rr(0.92, 1.15), s);
     m4.compose(vPos, qId, vScl);
     trunkInst.setMatrixAt(i, m4);
     crownInst.setMatrixAt(i, m4);
-    crownInst.setColorAt(i, greens[i % greens.length]);
+    crownInst.setColorAt(i, greens[(rnd() * greens.length) | 0]);
   });
   trunkInst.instanceMatrix.needsUpdate = true;
   crownInst.instanceMatrix.needsUpdate = true;
@@ -1890,7 +1913,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   });
   world.add(lanternInst);
 
-  /* 秦岭山脊已在上方与树林一起生成（多层 + 顶点着色） */
+  /* 树林已按街区、公园与丘坡布点完成 */
 
   /* ---------- 地标 ---------- */
   const objs = [];
@@ -1898,7 +1921,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   function placeModel(id, wrap, opt = {}) {
     const [la, lo] = GEO[id] || [34.26, 108.945];
-    const [x, z] = project(la, lo);
+    const [x, z] = project(la, lo, id);
     if (opt.rotY) wrap.rotation.y = opt.rotY;
     wrap.updateMatrixWorld(true);
     const bb0 = new THREE.Box3().setFromObject(wrap);
@@ -1966,11 +1989,25 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
   const simpleSpec = {
     gulou:      { m: () => buildGulou(makeMat, C),       icon: 6.4, hx: 5.4 },
-    shuyuanmen: { m: () => buildShuyuanmen(makeMat, C),  icon: 3.8, hx: 6.0 },
-    guangrensi: { m: () => buildGuangrensi(makeMat, C),  icon: 3.8, hx: 6.0 },
+    shuyuanmen: { m: () => buildShuyuanmen(makeMat, C),  icon: 4.8, hx: 6.0 },
+    guangrensi: { m: () => buildGuangrensi(makeMat, C),  icon: 4.8, hx: 6.0 },
     xiaoyanta:  { m: () => buildXiaoyanta(makeMat, C),   icon: 5.2, hx: 6.2 },
-    chenghuang: { m: () => buildChenghuang(makeMat, C),  icon: 3.8, hx: 6.0 },
-    qingzhensi: { m: () => buildQingzhensi(makeMat, C),  icon: 3.8, hx: 6.0 },
+    chenghuang: { m: () => buildChenghuang(makeMat, C),  icon: 4.8, hx: 6.0 },
+    qingzhensi: { m: () => buildQingzhensi(makeMat, C),  icon: 4.8, hx: 6.0 },
+    xb:         { m: () => buildNorthStation(makeMat, C), icon: 7.0, hx: 5.5 },
+    rail:       { m: () => buildRailStation(makeMat, C),  icon: 6.0, hx: 5.8 },
+    airport:    { m: () => buildAirport(makeMat, C),      icon: 7.0, hx: 5.8 },
+    yongningmen:{ m: () => buildYongningmen(makeMat, C),  icon: 6.5, hx: 5.5 },
+    daminggong: { m: () => buildDaminggong(makeMat, C),    icon: 6.0, hx: 4.5 },
+    furongyuan: { m: () => buildFurongyuan(makeMat, C),   icon: 6.5, hx: 4.5 },
+    yongxingfang:{ m: () => buildYongxingfang(makeMat, C), icon: 5.5, hx: 4.5 },
+    xingshansi: { m: () => buildXingshansi(makeMat, C),   icon: 5.4, hx: 5.0 },
+    qinglongsi: { m: () => buildQinglongsi(makeMat, C),    icon: 5.4, hx: 5.5 },
+    xingqinggong:{ m: () => buildXingqinggong(makeMat, C), icon: 6.5, hx: 4.5 },
+    qujiangchi: { m: () => buildQujiangchi(makeMat, C),   icon: 7.0, hx: 3.5 },
+    huiminjie:  { m: () => buildHuiminjie(makeMat, C),    icon: 5.5, hx: 4.5 },
+    bingmayong: { m: () => buildBingmayong(makeMat, C),    icon: 6.0, hx: 3.0 },
+    huaqingchi: { m: () => buildHuaqingchi(makeMat, C),   icon: 6.0, hx: 5.0 },
   };
   Object.entries(simpleSpec).forEach(([id, s]) => {
     const g = s.m();
@@ -2019,16 +2056,18 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   /* ---------- 标签 ---------- */
   const labelEls = new Map();
   if (labelsBox) {
+    const HUB = ['xb', 'rail', 'airport'];
     const all = [
-      ...LANDMARKS.map((d) => ({ id: d.id, name: d.name, simple: false })),
+      ...LANDMARKS.map((d) => ({ id: d.id, name: d.name, simple: false, cat: 'main' })),
       ...EXTRA_SPOTS.map((d) => ({
         id: d.id, name: d.campus ? '西北大学 · 长安校区' : d.name,
-        simple: true, campus: !!d.campus,
+        simple: true, campus: !!d.campus, hub: HUB.includes(d.id),
+        cat: d.campus ? 'campus' : (HUB.includes(d.id) ? 'hub' : 'site'),
       })),
     ];
     all.forEach((d) => {
       const el = document.createElement('div');
-      el.className = 'lbl' + (d.campus ? ' campus' : (d.simple ? ' simple' : ''));
+      el.className = 'lbl ' + d.cat;
       el.textContent = d.name;
       el.onclick = () => select(d.id);
       labelsBox.appendChild(el);
@@ -2051,6 +2090,19 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     while (p && !p.userData.id) p = p.parent;
     return p ? p.userData.id : null;
   }
+
+  /* 悬停高亮：模型轻微放大；与点击选中的 active 互不干扰 */
+  function applyHoverScale(id, on) {
+    const o = objs.find((q) => q.id === id);
+    if (o) o.group.scale.setScalar(on ? 1.07 : 1);
+  }
+  function setHover(id) {
+    if (hovered === id) return;
+    if (hovered) applyHoverScale(hovered, false);
+    hovered = id;
+    if (hovered) applyHoverScale(hovered, true);
+    if (api.onHover) api.onHover(hovered);
+  }
   function select(id) {
     if (!id) return;
     active = id;
@@ -2058,10 +2110,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     if (api.onSelect) api.onSelect(id);
   }
   canvas.addEventListener('pointermove', (ev) => {
-    const prev = hovered;
-    hovered = pickAt(ev.clientX, ev.clientY);
+    setHover(pickAt(ev.clientX, ev.clientY));
     canvas.style.cursor = hovered ? 'pointer' : 'grab';
-    if (hovered !== prev && api.onHover) api.onHover(hovered);
   });
   canvas.addEventListener('click', (ev) => {
     const id = pickAt(ev.clientX, ev.clientY);
@@ -2222,8 +2272,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     scene.fog.color.copy(cSky);
     if (wx && wx.fogTint) scene.fog.color.lerp(cA.setHex(wx.fogTint), wx.fogTintAmt || 0.3);
     const fn = wx ? wx.fogNear : 110, ff = wx ? wx.fogFar : 235;
-    scene.fog.near = 600 * (fn / 110);
-    scene.fog.far = 1500 * (ff / 235);
+    scene.fog.near = 500 * (fn / 110);
+    scene.fog.far = 1250 * (ff / 235);
 
     // 太阳 / 月亮方向：沿一天转一圈，低角度时长影子
     const R = 430;
@@ -2232,7 +2282,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
 
     const sunny = 1 - cloud * 0.7;
     const dayK = Math.max(0, alt) * (1 - nightK);
-    sunBase = (0.24 + 2.1 * dayK * sunny + 0.5 * nightK) * (0.62 + 0.38 * (1 - rainAmt));
+    sunBase = (0.24 + 2.1 * dayK * sunny + 0.38 * nightK) * (0.62 + 0.38 * (1 - rainAmt));
     sun.intensity = sunBase;
     sun.color.copy(cA.setHex(0xfff1d6)).lerp(cB.setHex(0xa9c2ff), nightK);
     if (!nightK && dayK < 0.35) sun.color.lerp(cB.setHex(0xffb27a), 1 - dayK / 0.35);
@@ -2246,12 +2296,12 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
       .multiplyScalar(0.5 + 0.5 * (1 - nightK));
     skyUni.uCloudDark.value.setHex(0x6b747f).lerp(cA.setHex(0x1a2230), nightK);
 
-    hemiBase = 0.3 + 0.34 * Math.max(0, alt) * (1 - nightK) + 0.3 * nightK;
+    hemiBase = 0.3 + 0.34 * Math.max(0, alt) * (1 - nightK) + 0.24 * nightK;
     hemi.intensity = hemiBase;
     hemi.color.copy(cA.setHex(0xfffdf8)).lerp(cB.setHex(0xa9c4f2), nightK);
     hemi.groundColor.copy(cA.setHex(0xcfc3a8)).lerp(cB.setHex(0x2b3a4a), nightK);
     amb.color.copy(cA.setHex(0xffffff)).lerp(cB.setHex(0xffdcb0), nightK);
-    ambBase = 0.12 + 0.4 * nightK;
+    ambBase = 0.16 + 0.26 * nightK;
     amb.intensity = ambBase;
     renderer.toneMappingExposure = 1.0 + 0.34 * nightK + (wx ? (wx.exp - 1) * 0.6 : 0);
     deskMat.color.copy(cA.setHex(0xf4efe4)).lerp(cB.setHex(0x0d1520), nightK);
@@ -2273,7 +2323,7 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
     roofStripMat.emissiveIntensity = 0.12 + 1.78 * nightK;
 
     edgeLineMat.opacity = 0.42 + 0.53 * nightK;
-    metroMats.forEach((m) => { m.emissiveIntensity = 0.22 + 0.73 * nightK; });
+    metroMats.forEach((m) => { m.emissiveIntensity = 0.06 + 0.22 * nightK; });
 
     // 天气落到地表：雨天路面变深变亮（湿地反光），雪天铺一层白，霾天连地面都发灰
     roadMat.roughness = 0.96 - 0.58 * rainAmt;
@@ -2404,8 +2454,8 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
           return;
         }
         const far = camera.position.distanceTo(new THREE.Vector3(o.x, 0, o.z));
-        // 远看只保留 5 个主景点 + 西北大学，简模标签拉近后才出现，画面干净
-        if (o.simple && !o.campus && far > 225 && active !== o.id) {
+        // 全景下所有点位标签都保留；距离阈值放到 1000，只有用户把镜头拉到极远才收敛，避免画面过挤
+        if (o.simple && !o.campus && far > 1000 && active !== o.id) {
           el.style.opacity = '0';
           return;
         }
@@ -2413,26 +2463,21 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
         tmpV.set(o.x, ly, o.z).project(camera);
         const sx = (tmpV.x * 0.5 + 0.5) * W();
         let sy = (-tmpV.y * 0.5 + 0.5) * H();
-        if (tmpV.z >= 1 || sx < 12 || sx > W() - 12 || sy < 30 || sy > H() - 14) {
+        if (tmpV.z >= 1 || sx < 12 || sx > W() - 12 || sy < 14 || sy > H() - 14) {
           el.style.opacity = '0';
           return;
         }
         const hw = (el.offsetWidth || 80) * 0.5;
         let sxFinal = sx;
-        // 避免标签压在左侧列表卡片或左下天气卡上：贴近左栏边缘的主标签向右轻推
-        if (!o.simple || o.campus) {
-          if (sxFinal - hw < 230 && sy > 64 && sy < H() - 40) sxFinal = 230 + hw;
-          if (sxFinal - hw < 186 && sy > H() - 132) sy = H() - 136;
-        } else if (sxFinal - hw < 226 && sy > 64 && sy < H() - 40) {
-          el.style.opacity = '0';
-          return;
-        }
+        // 避免标签压在左侧列表卡片或天气卡上：贴近左栏边缘的标签向右轻推（简模不再直接隐藏）
+        if (sxFinal - hw < 230 && sy > 64 && sy < H() - 40) sxFinal = 230 + hw;
+        if (sxFinal - hw < 186 && sy > H() - 132) sy = H() - 136;
         for (let k = 0; k < 10; k++) {
           const hit = placed.find((q) => Math.abs(q.x - sxFinal) < (q.hw + hw + 10) && Math.abs(q.y - sy) < 27);
           if (!hit) break;
           sy = hit.y - 27;
         }
-        if (sy < 30 || sxFinal + hw > W() - 6) {
+        if (sy < 14 || sxFinal + hw > W() - 6) {
           el.style.opacity = '0';
           return;
         }
@@ -2467,7 +2512,16 @@ export async function createCity({ canvas, labelsBox = null, onStatus = () => {}
   return {
     scene, camera, renderer, controls,
     focus, resetView, setMode, select,
+    hover(id) { if (id) setHover(id); },
+    leaveHover() { setHover(null); },
     setTime, setAutoTime, setWeather,
+    // 路线模块用：按景点 id 取世界坐标（与建筑放置共用 GEO + project，保证金线精确落在建筑旁）
+    getSpotPos(id) {
+      const g = GEO[id];
+      if (!g) return null;
+      const [x, z] = project(g[0], g[1]);
+      return { x, z };
+    },
     blur() { active = null; },
     get mode() { return curMode; },
     get time() { return tod; },

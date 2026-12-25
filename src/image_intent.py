@@ -14,6 +14,7 @@
   time_of_day   str|None  白天/黄昏日落/夜晚/未确认
   themes        [str]     图片主题词（夜景、内部、喷泉…）
   query_type    str       none | specific | overall | generic
+  requested_count int|None 用户点名的图片张数（“给我两张钟楼的图片”→2）
   unresolved    [str]     没对上但用户提到的景点（不强行匹配）
   clip_query    str       给 CLIP 的文本
   inherited     bool      是否继承了上一轮的条件
@@ -34,11 +35,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # ---------------------------------------------------------------
 SCENE_KEYWORDS: Dict[str, Tuple[str, ...]] = {
     "内部展厅/坑道": ("里面", "内部", "内景", "展厅", "坑道", "坑内", "馆内", "展馆",
-                    "陶俑", "铜车马", "兵马俑坑", "墓道", "地宫"),
+                    "陶俑", "铜车马", "兵马俑坑", "墓道", "地宫", "地下博物馆",
+                    "地下遗址", "地下展厅"),
     "建筑外观": ("外观", "外景", "城楼", "门楼", "城墙长什么样", "塔身", "建筑", "立面"),
     "整体全景": ("整体", "全景", "全貌", "俯瞰", "远景"),
     "入口/售票": ("入口", "门口", "大门", "检票", "售票", "游客中心"),
-    "细节特写": ("细节", "特写", "局部", "雕刻", "纹样", "雕塑", "近景"),
+    "细节特写": ("细节", "特写", "局部", "雕刻", "纹样", "雕塑", "近景",
+                 "碑刻", "碑文", "碑石", "石刻", "铭文", "砖雕"),
     "街区街景": ("街区", "街道", "步行街", "街景", "巷子"),
     "活动演出": ("演出", "表演", "喷泉", "灯光秀", "长恨歌", "摔碗酒", "巡游"),
     "游玩体验": ("骑行", "骑车", "骑", "登塔", "游船", "体验"),
@@ -68,8 +71,10 @@ TOPIC_TERMS: Dict[str, Tuple[str, ...]] = {
 # 只要出现就"多半想要图"的视觉线索
 IMAGE_CUES = (
     "图片", "照片", "看图", "图呢", "实拍", "看看", "看一下", "长什么样", "什么样", "什么样子", "什么模样",
+    "长啥样", "啥样", "的图", "给我看",
     "外观", "内景", "夜景", "拍照", "机位", "好看", "美吗", "风景", "景色",
     "值得看", "值得去", "出片", "好玩吗", "有什么好玩", "有什么好看", "参观", "里面",
+    "好吃", "有什么景点", "哪些景点", "出入口",
 )
 # 明显是"要文字/要办事"的物流型问题
 NO_IMAGE_CUES = (
@@ -83,6 +88,60 @@ GENERIC_IMAGE_CUES = (
     "玩的地方", "好玩的地方", "去哪玩", "值得去的地方", "景点推荐", "推荐景点",
     "好玩的", "适合拍照", "哪里好看", "看夜景",
 )
+
+# 「钟楼地铁站」「大雁塔公交站」里的钟楼/大雁塔是交通设施名的一部分，
+# 不能把它们当成景点去做 spot 硬过滤（否则会误杀真正的车站照片）。
+_TRANSIT_FACILITY_WORDS = (
+    "地铁站", "地铁口", "地铁出入口", "公交站", "公交站台", "公交车站",
+)
+
+# 用户会直接点名的具体演出/专有主题。它们不是景点名，单靠“活动演出”
+# 这类泛场景召回会把别的演出/喷泉图当成答案。这里只负责识别，检索时
+# 再要求候选的图片名/描述/标签里真的出现这个名字；以后补了对应图片
+# 就会自动通过，不需要改逻辑。
+_NAMED_VISUAL_SUBJECTS = (
+    "长恨歌", "驼铃传奇", "西安千古情", "复活的军团", "大唐女皇",
+    # 具体菜品也是“有名有姓”的主题：问肉夹馍不能拿羊肉泡馍充数。
+    # 检索会要求候选的图名/描述/标签含这个词；库里没有对应图就返回空。
+    "肉夹馍", "羊肉泡馍", "泡馍", "凉皮", "甑糕", "biang", "羊肉",
+    "锅盔", "油泼面", "肉丸胡辣汤", "胡辣汤", "灌汤包", "酸梅汤", "烤肉",
+    "葫芦鸡", "葫芦头", "酸汤水饺", "臊子面",
+)
+
+_CN_DIGITS = {
+    "零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+    "六": 6, "七": 7, "八": 8, "九": 9,
+}
+_COUNT_RE = re.compile(
+    r"(?<![\d一二两三四五六七八九十])([0-9]{1,2}|[一二两三四五六七八九十]{1,2})\s*(?:张|幅)")
+
+
+def _to_count(token: str) -> Optional[int]:
+    if token.isdigit():
+        return int(token)
+    if "十" in token:
+        left, _, right = token.partition("十")
+        tens = _CN_DIGITS.get(left, 1) if left else 1
+        ones = _CN_DIGITS.get(right, 0) if right else 0
+        return tens * 10 + ones
+    # “两三张”“三四张”是口语里的约数，按上限取（例如“来两三张”最多给 3 张）。
+    if len(token) == 2 and all(ch in _CN_DIGITS for ch in token):
+        first, second = _CN_DIGITS[token[0]], _CN_DIGITS[token[1]]
+        if second == first + 1:
+            return second
+    return _CN_DIGITS.get(token)
+
+
+def parse_requested_image_count(query: str) -> Optional[int]:
+    """解析“给我两张钟楼的图片”里的张数；只认 1–9，避免异常 top_k。"""
+    m = _COUNT_RE.search(query or "")
+    if not m:
+        return None
+    try:
+        n = _to_count(m.group(1))
+    except (TypeError, ValueError):
+        return None
+    return n if n and 1 <= n <= 9 else None
 
 
 def _load_spot_aliases(conn=None, project_root: Optional[Path] = None) -> Dict[str, str]:
@@ -209,6 +268,8 @@ class ImageIntentAnalyzer:
 
         spots = _match_spots(q, self.aliases)
         areas = _match_spots(q, self.area_aliases) if self.area_aliases else []
+        requested_count = parse_requested_image_count(q)
+        named_subjects = [x for x in _NAMED_VISUAL_SUBJECTS if x in q]
 
         scene_types, themes, matched_kw = [], [], []
         for scene, kws in SCENE_KEYWORDS.items():
@@ -219,11 +280,16 @@ class ImageIntentAnalyzer:
                 matched_kw.extend(hit)
 
         time_of_day = None
+        time_hits = []
         for t, kws in TIME_KEYWORDS.items():
-            if any(k in q for k in kws):
-                time_of_day = t
-                matched_kw.extend([k for k in kws if k in q])
-                break
+            hit = [k for k in kws if k in q]
+            if hit:
+                time_hits.append((t, hit))
+                matched_kw.extend(hit)
+        # “白天和晚上哪个好看”同时在比较两个时段：不能只取词表里靠前的
+        # “夜晚”然后拿夜晚去硬过滤，否则会一张都不剩。多时段时不锁时段。
+        if len(time_hits) == 1:
+            time_of_day = time_hits[0][0]
 
         # ---- 泛化主题词（"博物馆的图片"里的"博物馆"）----
         # 不是具体景点、也不是场景，但要参与召回和打分，否则主题信息会整个丢掉
@@ -248,9 +314,32 @@ class ImageIntentAnalyzer:
                     scene_types = list(previous["scene_types"])
                     inherited = True
 
+        # 「音乐喷泉」「步行街」等词本身就是景点名的一部分（大雁塔北广场（音乐喷泉））：
+        # 这类命中不是用户额外点名的场景，不能拿去硬过滤其它一起问到的景点。
+        if spots and scene_types:
+            kept_scenes = []
+            for sc in scene_types:
+                kws = [k for k in SCENE_KEYWORDS.get(sc, ()) if k in q]
+                # 只有本次命中的关键词全都能在某个点名景点的名字里找到，
+                # 才算「只是名字的一部分」；只要有一个词是用户额外说的场景，就保留。
+                if kws and all(any(k in s for s in spots) for k in kws):
+                    continue
+                kept_scenes.append(sc)
+            scene_types = kept_scenes
+
+        # 「钟楼地铁站」「大雁塔公交站」问的是交通设施，不是钟楼/大雁塔这个景点：
+        # 清掉景点约束，避免 spot_guard 把真正的车站图片删光。
+        if any(w in q for w in _TRANSIT_FACILITY_WORDS):
+            spots = []
+            if "交通换乘" in scene_types:
+                scene_types = [sc for sc in scene_types if sc != "入口/售票"]
+
         # ---- 判断要不要图 ----
         logistics = any(k in q for k in NO_IMAGE_CUES)
         visual = any(k in q for k in IMAGE_CUES)
+        # “来两三张钟楼的图”这种把“图片”缩成“图”的口语说法也应当给图。
+        if requested_count and any(k in q for k in ("的图", "图呢", "看图")):
+            visual = True
         generic = any(k in q for k in GENERIC_IMAGE_CUES)
 
         if logistics and not visual and not inherited:
@@ -321,6 +410,8 @@ class ImageIntentAnalyzer:
             "keywords": list(dict.fromkeys(matched_kw + topic_terms)),
             "topic_terms": topic_terms,
             "query_type": qtype,
+            "requested_count": requested_count,
+            "named_subjects": named_subjects,
             "unresolved": unresolved,
             "clip_query": clip_query.strip(),
             "inherited": inherited,
@@ -340,7 +431,8 @@ class ImageIntentAnalyzer:
         return {"query": q, "needs_image": False, "why": why, "spots": [], "spot_ids": [],
                 "areas": [], "scene_types": [], "time_of_day": None, "themes": [],
                 "keywords": [], "topic_terms": [], "query_type": "none", "unresolved": [],
-                "clip_query": q, "inherited": False, "confidence": 0.0}
+                "clip_query": q, "inherited": False, "confidence": 0.0,
+                "requested_count": None, "named_subjects": []}
 
 
 # 便捷函数（带缓存 analyzer，避免每次重读 FAQ）
