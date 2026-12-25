@@ -127,21 +127,6 @@ def route_link_md(itinerary, guide_port: int = 8999) -> str:
     return "\n".join(parts)
 
 
-def guide_preview_html(itinerary, guide_port: int = 8999) -> str:
-    """生成内嵌沙盘预览（iframe）；行程为空时返回空串。"""
-    matched, _ = split_spots(itinerary)
-    if not matched:
-        return ''
-    url = _guide_url(matched, guide_port)
-    return (
-        '<div style="margin:8px 0;">'
-        f'<iframe src="{url}" title="3D 沙盘路线预览" '
-        'style="width:100%;height:240px;border:1px solid var(--border-color-primary);'
-        'border-radius:12px;background:#0b1020;"></iframe>'
-        '</div>'
-    )
-
-
 def _build_profile(days, pace_label, group_label, size, budget, interests, must_text,
                    transport="公共交通", special=None):
     must = [x.strip() for x in re.split(r"[，,、;；\s]+", must_text or "") if x.strip()]
@@ -185,7 +170,6 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
 
         plan_btn = gr.Button("🧭 生成行程", variant="primary")
         plan_md = gr.Markdown()
-        preview = gr.HTML()
         state = gr.State({"profile": {}, "itinerary": None})
 
         gr.Markdown("**💬 多轮补充需求**（例如：预算 800、两个学生、喜欢历史和美食）")
@@ -213,10 +197,10 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
             try:
                 it = plan_route(prof)
             except Exception as exc:  # 决策层异常不能拖垮页面
-                return f"❌ 生成失败：{exc}", "", {"profile": st.get("profile", {}), "itinerary": None}
+                return f"❌ 生成失败：{exc}", {"profile": st.get("profile", {}), "itinerary": None}
             st["itinerary"] = it
             md = format_plan_markdown(it) + route_link_md(it, guide_port)
-            return md, guide_preview_html(it, guide_port), st
+            return md, st
 
         def ui_need(text, st):
             st = st if isinstance(st, dict) else {}
@@ -233,7 +217,7 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
 
         plan_btn.click(ui_plan,
                        inputs=[days, pace, group, size, budget, interests, must, transport, special, state],
-                       outputs=[plan_md, preview, state])
+                       outputs=[plan_md, state])
         need_btn.click(ui_need, inputs=[need_text, state], outputs=[need_md, state])
 
         # 调整需要同时更新 state 里的行程，才能连续多轮调整
@@ -241,18 +225,18 @@ def build_planner_panel(open_: bool = False, guide_port: int = 8999):
             st = st if isinstance(st, dict) else {}
             it = st.get("itinerary")
             if not it:
-                return "请先点「生成行程」，再提调整意见。", "", st
+                return "请先点「生成行程」，再提调整意见。", st
             try:
                 it2, msgs = apply_feedback(it, text or "")
             except Exception as exc:
-                return f"❌ 调整失败：{exc}", "", st
+                return f"❌ 调整失败：{exc}", st
             st["itinerary"] = it2
             md = format_plan_markdown(it2) + route_link_md(it2, guide_port)
             if msgs:
                 md = "### 🔄 本次调整\n" + "\n".join("- " + m for m in msgs) + "\n\n" + md
-            return md, guide_preview_html(it2, guide_port), st
+            return md, st
 
-        adjust_btn.click(_adjust_both, inputs=[adjust_text, state], outputs=[plan_md, preview, state])
+        adjust_btn.click(_adjust_both, inputs=[adjust_text, state], outputs=[plan_md, state])
 
 
 if __name__ == "__main__":
