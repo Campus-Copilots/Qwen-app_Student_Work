@@ -18,6 +18,42 @@ from http import HTTPStatus
 IS_STOPPED = False
 
 
+_GALLERY_DIV_START = re.compile(
+    r'<div\b[^>]*\bclass\s*=\s*(["\'])xg-gallery\1[^>]*>',
+    re.IGNORECASE
+)
+_DIV_TAG = re.compile(r'</?div\b[^>]*>', re.IGNORECASE)
+
+
+def strip_image_gallery_blocks(text: str) -> str:
+    """删除系统配图卡片（xg-gallery）的整块 HTML。
+
+    图片卡片只应出现在当前轮最终回复的末尾。如果只删除 <img>，会留下没有
+    图片的卡片外壳；如果上一轮的卡片 HTML 被放进历史再传给模型，模型还可能
+    复述这段外壳，导致后续回复出现空卡片。这里按 div 嵌套层级完整移除卡片。
+    """
+    if not text:
+        return text
+    parts = []
+    pos = 0
+    while True:
+        match = _GALLERY_DIV_START.search(text, pos)
+        if not match:
+            break
+        parts.append(text[pos:match.start()])
+        depth = 1
+        for tag in _DIV_TAG.finditer(text, match.end()):
+            depth += -1 if tag.group(0).startswith("</") else 1
+            if depth == 0:
+                pos = tag.end()
+                break
+        else:
+            pos = len(text)
+            break
+    parts.append(text[pos:])
+    return "".join(parts)
+
+
 def strip_model_images(text: str) -> str:
     """去掉模型自行输出的图片标签/Markdown 图片。
 
@@ -26,6 +62,8 @@ def strip_model_images(text: str) -> str:
     """
     if not text:
         return text
+    # 先在图片标签之前删除完整卡片：仅删除 <img> 会留下空的 gallery 卡片。
+    text = strip_image_gallery_blocks(text)
     text = re.sub(r"<img\b[^>]*>", "", text, flags=re.IGNORECASE)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
     # 清理删除图片后留下的连续空行（正文段落最多保留一个空行）
@@ -606,6 +644,11 @@ def build_history_messages(history):
 
             if p_bot:
 
+                # 图片卡片是本轮展示内容，不应作为文本历史再发给模型。
+                p_bot = strip_model_images(p_bot)
+
+            if p_bot:
+
                 messages.append({
                     "role": "assistant",
                     "content": p_bot
@@ -616,6 +659,12 @@ def build_history_messages(history):
 
             role = item.get("role")
             content = get_history_text(item)
+
+            # 上一轮 assistant 消息末尾带有 base64 图片卡片。把它发给模型，
+            # 模型会复述卡片 HTML；去掉 <img> 后就成了没有图片的空卡片。
+            # 历史中只保留正文，图片仍保留在页面聊天记录里正常显示。
+            if role == "assistant":
+                content = strip_model_images(content)
 
             if role in ["user", "assistant"] and content:
 
