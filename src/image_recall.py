@@ -111,6 +111,10 @@ def recall_images(
                              "SELECT image_id FROM v_image_full "
                              "WHERE description LIKE ? OR image_name LIKE ?",
                              (f"%{kw}%", f"%{kw}%"))
+            # 标签也要参与关键词召回：不少图的描述/图名没写主题词，但标签里有
+            out |= _ids_from(conn,
+                             "SELECT image_id FROM image_tag WHERE tag LIKE ?",
+                             (f"%{kw}%",))
         sets.append(out)
     if knowledge:
         out = set()

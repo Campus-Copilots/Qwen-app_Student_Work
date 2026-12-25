@@ -202,6 +202,25 @@ class ImageSearchEngine:
             out["meta"]["time_guard"] = "filtered_to_requested_time"
             ranked = matched
 
+        # 用户没点景点、但点了主题（"博物馆的图片"）：
+        # 标签/描述完全不含该主题的图（美食、交通等）直接丢掉，宁缺毋滥。
+        # 注意：打分用的 terms 会过滤单字词（如"寺"），所以守门除了看 tag/desc 得分，
+        # 还要对主题词做一次原始子串检查兜底。
+        if not intent.get("spots") and intent.get("topic_terms"):
+            tts = [t for t in intent["topic_terms"] if t]
+
+            def _topic_hit(x: dict) -> bool:
+                bd = x.get("score_breakdown") or {}
+                if (bd.get("tag") or 0) > 0 or (bd.get("desc") or 0) > 0:
+                    return True
+                blob = (" ".join(x.get("tags") or []) + " "
+                        + (x.get("description") or "") + " "
+                        + (x.get("image_name") or ""))
+                return any(t in blob for t in tts)
+
+            ranked = [x for x in ranked if _topic_hit(x)]
+            out["meta"]["topic_guard"] = "filtered_to_requested_topic"
+
         ranked = ranked[:max(0, int(top_k))]
         out["results"] = [to_public_result(x, self.root) for x in ranked]
         out["meta"]["returned"] = len(out["results"])

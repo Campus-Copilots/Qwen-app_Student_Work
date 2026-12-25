@@ -56,6 +56,15 @@ TIME_KEYWORDS: Dict[str, Tuple[str, ...]] = {
     "白天": ("白天", "日景", "日光", "大白天"),
 }
 
+# 泛化主题词：用户没点名具体景点、但点名了"哪一类"图（如"博物馆的图片"）。
+# 键 = 用于标签/描述匹配的短词（LIKE 召回 + 打分都用它），值 = 查询里的触发词。
+# 只放能稳定命中库里标签/描述的词，避免误伤普通查询。
+TOPIC_TERMS: Dict[str, Tuple[str, ...]] = {
+    "博物": ("博物馆", "博物院", "展览馆", "看展", "展馆"),
+    "公园": ("公园",),
+    "寺": ("寺庙", "寺院"),
+}
+
 # 只要出现就"多半想要图"的视觉线索
 IMAGE_CUES = (
     "图片", "照片", "看图", "图呢", "实拍", "看看", "看一下", "长什么样", "什么样", "什么样子", "什么模样",
@@ -216,6 +225,13 @@ class ImageIntentAnalyzer:
                 matched_kw.extend([k for k in kws if k in q])
                 break
 
+        # ---- 泛化主题词（"博物馆的图片"里的"博物馆"）----
+        # 不是具体景点、也不是场景，但要参与召回和打分，否则主题信息会整个丢掉
+        topic_terms: List[str] = []
+        for term, triggers in TOPIC_TERMS.items():
+            if any(k in q for k in triggers):
+                topic_terms.append(term)
+
         # ---- 多轮继承 ----
         inherited = False
         if previous and not spots and self._looks_like_followup(q):
@@ -301,7 +317,9 @@ class ImageIntentAnalyzer:
             "scene_types": scene_types,
             "time_of_day": time_of_day,
             "themes": list(dict.fromkeys(themes)),
-            "keywords": list(dict.fromkeys(matched_kw)),
+            # 主题词并入 keywords：召回（LIKE）和 tag/desc 打分都会用到
+            "keywords": list(dict.fromkeys(matched_kw + topic_terms)),
+            "topic_terms": topic_terms,
             "query_type": qtype,
             "unresolved": unresolved,
             "clip_query": clip_query.strip(),
@@ -321,7 +339,7 @@ class ImageIntentAnalyzer:
     def _empty(q: str, why: str) -> dict:
         return {"query": q, "needs_image": False, "why": why, "spots": [], "spot_ids": [],
                 "areas": [], "scene_types": [], "time_of_day": None, "themes": [],
-                "keywords": [], "query_type": "none", "unresolved": [],
+                "keywords": [], "topic_terms": [], "query_type": "none", "unresolved": [],
                 "clip_query": q, "inherited": False, "confidence": 0.0}
 
 
